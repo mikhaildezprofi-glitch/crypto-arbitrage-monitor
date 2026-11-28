@@ -16,11 +16,11 @@ PAGES=[
 ]
 SAFE_KEYS={"from","to","currency","currency_from","currency_to","pair","tab","page","offset","limit","sort","filter","lang","type"}
 SECRET=re.compile(r"(?i)(token|secret|password|cookie|auth|session|csrf|code|email|phone|account|user.?id)")
-EMAIL=re.compile(r"(?i)\\b[A-Z0-9._%+-]+@[A-Z0-9.-]+\\.[A-Z]{2,}\\b")
-PHONE=re.compile(r"(?<!\\w)(?:\\+?\\d[\\d ()-]{7,}\\d)(?!\\w)")
+EMAIL=re.compile(r"(?i)\b[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}\b")
+PHONE=re.compile(r"(?<!\w)(?:\+?\d[\d ()-]{7,}\d)(?!\w)")
 EXPR = r"""(() => {
  const visible=e=>{const s=getComputedStyle(e),r=e.getBoundingClientRect();return s.display!=='none'&&s.visibility!=='hidden'&&r.width>0&&r.height>0};
- const clean=s=>String(s||'').replace(/\\s+/g,' ').trim().slice(0,400);
+ const clean=s=>String(s||'').replace(/\s+/g,' ').trim().slice(0,400);
  const els=q=>Array.from(document.querySelectorAll(q)).filter(visible);
  const body=clean(document.body?.innerText||'');
  const controls=els('input,select,textarea,button,[role=button],[role=combobox],[role=listbox]');
@@ -29,7 +29,7 @@ EXPR = r"""(() => {
  const resources=performance.getEntriesByType('resource').map(e=>({name:e.name,initiatorType:e.initiatorType,durationMs:Math.round(e.duration),transferSize:e.transferSize||0,encodedBodySize:e.encodedBodySize||0,decodedBodySize:e.decodedBodySize||0}));
  const scripts=Array.from(document.scripts).map(s=>({src:s.src||null,type:s.type||'text/javascript',id:s.id||null,inline:!s.src,inlineLength:s.src?0:(s.textContent||'').length}));
  const nav=performance.getEntriesByType('navigation')[0];
- const lines=body.split(/[\\n\\r]+/).map(x=>x.trim()).filter(Boolean);
+ const lines=body.split(/[\n\r]+/).map(x=>x.trim()).filter(Boolean);
  return {
   url:location.href,title:document.title,readyState:document.readyState,bodyTextLength:body.length,
   headings:els('h1,h2,h3,h4,[role=heading]').map(e=>clean(e.innerText)),
@@ -37,7 +37,7 @@ EXPR = r"""(() => {
   controls:controls.map(e=>({tag:e.tagName,type:e.type||null,id:e.id||null,name:e.name||null,role:e.getAttribute('role'),text:clean(e.innerText||e.value||e.getAttribute('aria-label')),disabled:!!e.disabled})).slice(0,500),
   selects,tables,links:els('a').slice(0,250).map(a=>({text:clean(a.innerText),href:a.href})),
   forms:els('form').map(f=>({action:f.action,method:(f.method||'get').toUpperCase(),fields:Array.from(f.querySelectorAll('input,select,textarea')).map(e=>({tag:e.tagName,type:e.type||null,name:e.name||null,id:e.id||null,placeholder:e.placeholder||null}))})),
-  rateLikeText:lines.filter(x=>/(rate|курс|обмен|\\d[.,]\\d{2,}|\\d{2,}\\s*(₽|руб|usd|usdt))/i.test(x)).slice(0,120),
+  rateLikeText:lines.filter(x=>/(rate|курс|обмен|\d[.,]\d{2,}|\d{2,}\s*(₽|руб|usd|usdt))/i.test(x)).slice(0,120),
   currencyCodeCandidates:[...new Set(body.match(/[A-Z][A-Z0-9]{1,7}/g)||[])].slice(0,250),
   resources,scripts,frames:els('iframe').map(f=>({src:f.src,title:f.title,name:f.name})),
   navigation:nav?{type:nav.type,responseStatus:nav.responseStatus||0,domContentLoadedMs:Math.round(nav.domContentLoadedEventEnd),loadMs:Math.round(nav.loadEventEnd),transferSize:nav.transferSize||0}:null,
@@ -117,7 +117,7 @@ def main():
   p=a.get("page",{})
   lines += [f"## {a['page_key']}",f"- Access classification: {a['page_access_classification']}",f"- Title: {p.get('title','unavailable')}",f"- Visible controls: {len(p.get('controls',[]))}",f"- Selects: {len(p.get('selects',[]))}",f"- Tables: {len(p.get('tables',[]))}",f"- Resource entries: {a.get('network_data_flow',{}).get('resource_count',0)}",f"- Currency candidates: {', '.join(p.get('currencyCodeCandidates',[])) or 'none detected'}",f"- Confidence: {a.get('evidence_confidence')}",""]
  lines += ["## Confirmed limitations","- This pass records DOM and resource timing metadata, not response-body schemas or definitive UI-to-response mappings.","- No currency pairs or directions are assumed.","- A page load is not proof of account identity.","","## Next step","Use these artifacts to select relevant GET resources for a separate sanitized response-schema inspection."]
- (OUT/"PROTECTED_PAGES_DISCOVERY_REPORT.md").write_text("\\n".join(lines)+"\\n",encoding="utf-8")
+ (OUT/"PROTECTED_PAGES_DISCOVERY_REPORT.md").write_text("\n".join(lines)+"\n",encoding="utf-8")
  print("PROTECTED_PAGES_DISCOVERY_ARTIFACTS=4",flush=True); print("PROTECTED_PAGES_DISCOVERY_COMPLETE=YES",flush=True)
  return 0
 if __name__=="__main__": raise SystemExit(main())
