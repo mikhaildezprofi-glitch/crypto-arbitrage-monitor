@@ -114,7 +114,12 @@ def main():
   except Exception as exc: data={"schema_version":1,"page_key":key,"requested_url":url,"captured_at_utc":now(),"page_access_classification":"CAPTURE_ERROR","errors":[{"type":type(exc).__name__,"message":str(exc)[:250]}],"evidence_confidence":"NONE"}
   (OUT/filename).write_text(json.dumps(data,ensure_ascii=False,indent=2),encoding="utf-8")
   artifacts.append(data); print(f"DISCOVERY_PAGE_SAVED={key} status={data['page_access_classification']}",flush=True); time.sleep(2)
- print("PROTECTED_PAGES_DOM_INVENTORY_COMPLETE=YES",flush=True)\n api=subprocess.run([sys.executable,"scripts/protected_pages_api_schema.py"],check=False)\n if api.returncode: print("API_SCHEMA_INSPECTION_FAILED=YES",flush=True); return api.returncode\n lines=["# Protected pages discovery report","",f"Captured at UTC: {now()}","","Passive DOM/resource inventory plus sanitized schemas from naturally-issued allowlisted GET JSON responses. No quote collectors, selector changes, form submissions, transactions, cookies, browser storage, authorization headers, or raw response bodies.",""]
+  print("PROTECTED_PAGES_DOM_INVENTORY_COMPLETE=YES",flush=True)
+  api=subprocess.run([sys.executable,"scripts/protected_pages_api_schema.py"],check=False)
+  if api.returncode:
+   print("API_SCHEMA_INSPECTION_FAILED=YES",flush=True)
+   return api.returncode
+  lines=["# Protected pages discovery report","",f"Captured at UTC: {now()}","","Passive DOM/resource inventory plus sanitized schemas from naturally-issued allowlisted GET JSON responses. No quote collectors, selector changes, form submissions, transactions, cookies, browser storage, authorization headers, or raw response bodies.",""]
  for a in artifacts:
   p=a.get("page",{})
   lines += [f"## {a['page_key']}",f"- Access classification: {a['page_access_classification']}",f"- Title: {p.get('title','unavailable')}",f"- Visible controls: {len(p.get('controls',[]))}",f"- Selects: {len(p.get('selects',[]))}",f"- Tables: {len(p.get('tables',[]))}",f"- Resource entries: {a.get('network_data_flow',{}).get('resource_count',0)}",f"- Currency candidates: {', '.join(p.get('currencyCodeCandidates',[])) or 'none detected'}",f"- Confidence: {a.get('evidence_confidence')}",""]
