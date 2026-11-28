@@ -407,6 +407,9 @@ if not set(targets.values()).issubset(final_pages):
 with urllib.request.urlopen(base + "/json/version", timeout=5) as response:
     json.load(response)
 
+with open("/tmp/shared-browser-targets.json", "w", encoding="utf-8") as handle:
+    json.dump(targets, handle)
+
 print("SHARED_CHROMIUM_THREE_TARGET_TABS=VERIFIED")
 print("SHARED_CHROMIUM_DISTINCT_TARGET_IDS=3")
 print("SHARED_CHROMIUM_CDP_AFTER_TAB_SETUP=HEALTHY")
