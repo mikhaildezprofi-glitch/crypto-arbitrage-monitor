@@ -399,11 +399,31 @@ def main() -> int:
             }).filter(x => x.text);
           };
           const fromLabel = label('from'), toLabel = label('to');
+          const rateElement = document.querySelector('#current_rate');
+          // Some versions render #current_rate as an input whose live quote is
+          // held in .value, not innerText. Read the live value first, then the
+          // text/data attributes used by non-input variants.
+          const rateCandidates = rateElement ? [
+            rateElement.value,
+            rateElement.getAttribute('value'),
+            rateElement.getAttribute('data-rate'),
+            rateElement.innerText,
+            rateElement.textContent
+          ] : [];
+          const rateCandidate = rateCandidates.map(value => String(value || '').trim())
+            .find(value => value.length > 0) || '';
+          const rateSource = rateElement
+            ? (String(rateElement.value || '').trim() ? 'value'
+              : (String(rateElement.getAttribute('value') || '').trim() ? 'value_attribute'
+                : (String(rateElement.getAttribute('data-rate') || '').trim() ? 'data_rate'
+                  : (String(rateElement.innerText || '').trim() ? 'innerText' : 'textContent'))))
+            : 'missing_element';
           return {
             url:location.href,
             title:document.title,
             selected_labels:{from:fromLabel,to:toLabel},
-            displayed_rate_text:String((document.querySelector('#current_rate')?.innerText || '').trim()).slice(0,180),
+            displayed_rate_text:rateCandidate.slice(0,180),
+            displayed_rate_source:rateSource,
             triggers:{
               from:rect(document.querySelector('#currency_fromSelectBoxIt')),
               to:rect(document.querySelector('#currency_toSelectBoxIt'))
