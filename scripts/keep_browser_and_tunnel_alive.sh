@@ -218,7 +218,7 @@ fi
 echo "STANDALONE_CHROMIUM=$(basename "$(dirname "$CHROMIUM_BIN")")/chrome"
 "$CHROMIUM_BIN" --version
 : "${TARGET:?TARGET must be set}"
-if [ "$TARGET" = "all" ] || [ "$TARGET" = "browser_tabs_only" ] || [ "$TARGET" = "auth_only" ]; then
+if [ "$TARGET" = "all" ] || [ "$TARGET" = "browser_tabs_only" ] || [ "$TARGET" = "auth_only" ] || [ "$TARGET" = "discovery_only" ]; then
   CHROMIUM_START_URL="https://sberkassa.site/exchange"
   EXTRA_START_URLS=("https://sberkassa.site/deals#tab-3" "https://storage.money/deals#tab-3")
   BRIDGE_SCRIPT="all"
@@ -445,6 +445,8 @@ elif [ "$TARGET" = "auth_only" ]; then
       python3 scripts/shared_browser_auth_probe.py >/tmp/shared-browser-auth.log 2>&1 &
   fi
   BRIDGE_PID=$!
+elif [ "$TARGET" = "discovery_only" ]; then
+  python3 scripts/protected_pages_discovery.py >/tmp/discovery-browser.log 2>&1 &
 elif [ "$TARGET" = "money_storage" ] && [ "$INSPECT_CURRENCY_FORM" = "true" ]; then
   MONEY_STORAGE_FORM_INSPECTION=1 python3 "$BRIDGE_SCRIPT" >/tmp/eid-browser.log 2>&1 &
 elif [ "$TARGET" = "sberkassa" ] && [ "$COLLECTION_EVENT_NAME" = "push" ]; then
@@ -708,6 +710,17 @@ for i in $(seq 1 900); do
       echo "BROWSER_TABS_ONLY_READY=YES"
       echo "BROWSER_TABS_ONLY_WAITING_FOR_MANUAL_VISUAL_CONFIRMATION"
     fi
+  elif [ "$TARGET" = "discovery_only" ]; then
+    if grep -q "^PROTECTED_PAGES_DISCOVERY_COMPLETE=YES$" /tmp/discovery-browser.log 2>/dev/null; then
+      cat /tmp/discovery-browser.log
+      echo "PROTECTED_PAGES_DISCOVERY_ARTIFACTS_READY=YES"
+      exit 0
+    fi
+    if ! kill -0 "$BRIDGE_PID" 2>/dev/null; then
+      cat /tmp/discovery-browser.log || true
+      echo "PROTECTED_PAGES_DISCOVERY_PROCESS_FAILED"
+      exit 1
+    fi
   else
     STATUS="$(cat /tmp/eid-auth-status 2>/dev/null || echo WAITING_FOR_LOGIN)"
   fi
@@ -742,7 +755,7 @@ for i in $(seq 1 900); do
     tail -n 100 /tmp/chromium.log || true
     exit 1
   fi
-  if [ "$TARGET" != "all" ] && [ "$TARGET" != "browser_tabs_only" ] && [ "$TARGET" != "auth_only" ] && ! kill -0 "$BRIDGE_PID" 2>/dev/null; then
+  if [ "$TARGET" != "all" ] && [ "$TARGET" != "browser_tabs_only" ] && [ "$TARGET" != "auth_only" ] && [ "$TARGET" != "discovery_only" ] && ! kill -0 "$BRIDGE_PID" 2>/dev/null; then
     echo "CHROMIUM_SESSION_BRIDGE_EXITED"
     tail -n 100 /tmp/eid-browser.log || true
     exit 1
