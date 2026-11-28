@@ -148,6 +148,11 @@ def classify(key: tuple[str, str], state: dict) -> str:
     if host != key[0] or path != key[1]:
         if host == key[0] and any(part in path.lower() for part in ("login", "auth", "oauth", "signin")):
             return "LOGIN_REQUIRED"
+        # Money Storage completes E-ID on /account; this is an authenticated
+        # landing page, not the requested offers page. Return to the original
+        # protected route, preserving the same CDP target/tab.
+        if host == "storage.money" and path in ("/", "/home", "/index.php", "/account"):
+            return "POST_AUTH_REDIRECT_HOME"
         return "POST_AUTH_REDIRECT_HOME" if host == key[0] and path in ("/", "/home", "/index.php") else "AUTH_HANDOFF_IN_PROGRESS"
     if state.get("ready") != "complete" or not state.get("titlePresent") or state.get("bodyLength", 0) < 10:
         return "PAGE_LOADING"
@@ -188,7 +193,10 @@ def main() -> int:
     deadline = time.monotonic() + DEADLINE_SECONDS
     last_report = 0.0
     bound_ids: dict[tuple[str, str], str] = {}
-    redirected_tabs: set[tuple[str, str]] = set()
+    redirect_attempts: dict[tuple[str, str], int] = {}
+    redirect_last_attempt: dict[tuple[str, str], float] = {}
+    max_redirect_attempts = 5
+    redirect_retry_interval = 10.0
     while time.monotonic() < deadline:
         try:
             targets = page_targets()
@@ -240,11 +248,27 @@ def main() -> int:
                     try:
                         state = evaluate(item["webSocketDebuggerUrl"])
                         state_class = classify(key, state)
-                        if state_class == "POST_AUTH_REDIRECT_HOME" and key not in redirected_tabs:
-                            navigate_to_expected(item["webSocketDebuggerUrl"], target_url)
-                            redirected_tabs.add(key)
-                            print(f"SHARED_AUTH_POST_EID_NAVIGATION tab={name} result=STARTED target={key[0]}{key[1]}", flush=True)
-                            states[name] = "POST_AUTH_NAVIGATION_STARTED"
+                        if state_class == "POST_AUTH_REDIRECT_HOME":
+                            attempts = redirect_attempts.get(key, 0)
+                            last_attempt = redirect_last_attempt.get(key, 0.0)
+                            now_attempt = time.monotonic()
+                            if attempts < max_redirect_attempts and now_attempt - last_attempt >= redirect_retry_interval:
+                                navigate_to_expected(item["webSocketDebuggerUrl"], target_url)
+                                redirect_attempts[key] = attempts + 1
+                                redirect_last_attempt[key] = now_attempt
+                                print(
+                                    f"SHARED_AUTH_POST_EID_NAVIGATION tab={name} "
+                                    f"attempt={attempts + 1}/{max_redirect_attempts} "
+                                    f"result=STARTED target={key[0]}{key[1]}",
+                                    flush=True,
+                                )
+                                states[name] = "POST_AUTH_NAVIGATION_STARTED"
+                            else:
+                                states[name] = (
+                                    "POST_AUTH_REDIRECT_RETRY_EXHAUSTED"
+                                    if attempts >= max_redirect_attempts
+                                    else "POST_AUTH_REDIRECT_RETRY_WAIT"
+                                )
                         else:
                             states[name] = state_class
                         details[name] = diagnostic(key, state)
