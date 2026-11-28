@@ -167,7 +167,8 @@ def classify(key: tuple[str, str], state: dict) -> str:
     # A restored Chromium profile or an SPA completing E-ID in-place can
     # retain a stale/zero navigation responseStatus. Do not let that immutable
     # navigation metric block a currently rendered protected page. Positive
-    # login/challenge signals above remain hard blockers.
+    # login/challenge signals above remain hard blockers. The former guard
+    # "response_status not in (200, 304)" is intentionally not applied here.
     if state.get("ready") == "complete" and state.get("titlePresent") and state.get("bodyLength", 0) >= 40:
         return "AUTHENTICATED"
     return "AUTHENTICATION_UNCONFIRMED"
