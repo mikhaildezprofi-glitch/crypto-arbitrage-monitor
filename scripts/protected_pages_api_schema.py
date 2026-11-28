@@ -84,7 +84,9 @@ def inspect_page(key, url, host, allow, target_id):
                 message = json.loads(ws.recv())
             except websocket.WebSocketTimeoutException:
                 continue
-            if message.get("id") == 3:\n                continue\n            method, params = message.get("method"), message.get("params", {})
+            if message.get("id") == 3:
+                continue
+            method, params = message.get("method"), message.get("params", {})
             if method == "Network.requestWillBeSent":
                 request = params.get("request", {})
                 parsed = urlsplit(request.get("url", ""))
