@@ -1,6 +1,6 @@
 # Protected pages: complete read-only discovery specification
 
-Status: required discovery phase; not yet completed against a live authenticated session.
+Status: DOM/resource inventory implemented; sanitized API schema capture added as the second pass. Live response evidence still requires a successful authenticated run.
 
 ## Entry and navigation order
 
@@ -22,7 +22,7 @@ For each of the three pages, inspect and record:
 - visible page structure: headings, labels, tables, rows, cards, pagination, filters, dropdowns, form controls, selected values, all visible currency options, and displayed rates;
 - all currencies and currency identifiers actually exposed by the UI or its read-only data responses, including alternate currencies and pairs;
 - scripts and relevant static resources loaded by the page, with URL path, MIME type, status and cache/service-worker origin;
-- same-origin and explicitly relevant third-party requests: method, path, resource type, sanitized query parameter names/values, status, MIME type, response timing, cache metadata and redirect chain;
+- same-origin and explicitly relevant third-party requests: method, path, resource type, sanitized query parameter names/values, status, MIME type, response timing, cache metadata and redirect chain;\n- for the explicit allowlist only, naturally-issued same-origin GET JSON response schemas, captured in memory and reduced to key paths, types, array sizes, and limited non-identifying currency/rate/status samples;
 - JSON response structure: envelope keys, nested field names and types, representative sanitized currency/direction/rate/time values, pagination metadata and counts;
 - whether data is rendered server-side, embedded in HTML/state, fetched through XHR/fetch, WebSocket, EventSource, or another observable mechanism;
 - the mapping between the displayed UI and the underlying request/response fields, including which response actually populates each table, dropdown and rate label;
@@ -37,13 +37,13 @@ Produce one sanitized JSON discovery artifact per page and a Markdown report tha
 - `money-storage-discovery.json`
 - `sberkassa-deals-discovery.json`
 - `sberkassa-exchange-discovery.json`
-- `PROTECTED_PAGES_DISCOVERY_REPORT.md`
+- `PROTECTED_PAGES_DISCOVERY_REPORT.md`\n- `money_storage-api-schema.json`, `sberkassa_deals-api-schema.json`, `sberkassa_exchange-api-schema.json`\n- `API_SCHEMA_INSPECTION_REPORT.md`
 
 Each artifact must include: schema version, requested/final URL, captured-at and page-load UTC times, auth/access result, visible UI inventory, currency inventory, selected/default currency pair if any, request inventory, response schema samples, UI-to-data mapping, data-flow classification, errors, limitations, and evidence confidence.
 
 ## Safety and execution constraints
 
-- GET-only observation. Block non-GET requests to the inspected provider origins.
+- GET-only observation. The schema inspector does not replay requests; it observes only browser-originated requests and inspects bodies only for GET responses on the explicit same-origin allowlist: `/api/get_wallets`, `/api/get_deals`, `/public_deals/fetch`. Block non-GET requests to the inspected provider origins.
 - Do not click exchange, submit, create, accept, pay, deposit, withdraw, transfer, or order controls.
 - Do not enter amounts or change currency selectors during the discovery pass. Record every available option as presented. If a control cannot be inspected without interaction, mark it as requiring a separate explicitly approved manual inspection.
 - Do not solve CAPTCHA, bypass E-ID/MFA, evade access controls, or export/replay session material.
@@ -55,4 +55,4 @@ Each artifact must include: schema version, requested/final URL, captured-at and
 
 ## Acceptance criteria
 
-Discovery is complete only when all three pages have separate artifacts, every observed currency option and relevant data request is inventoried, the displayed values are mapped to their data source or explicitly marked unresolved, and the report clearly separates confirmed facts, hypotheses, and unknowns. A successful login or page load alone is not completion.
+Discovery is complete only when all three pages have separate DOM and API schema artifacts, every observed currency option and relevant data request is inventoried, the displayed values are mapped to their data source or explicitly marked unresolved, and the report clearly separates confirmed facts, hypotheses, and unknowns. A successful login or page load alone is not completion. The schema pass does not itself prove UI-to-response mapping.
