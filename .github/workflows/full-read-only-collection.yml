@@ -25,7 +25,15 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  shared-authenticated-browser:
+  authenticate-and-promote-profile:
+    uses: ./.github/workflows/browserless-eid-handoff-stable.yml
+    with:
+      target: auth_only
+      inspect_currency_form: false
+    secrets: inherit
+
+  authenticated-quote-collection:
+    needs: [authenticate-and-promote-profile]
     uses: ./.github/workflows/browserless-eid-handoff-stable.yml
     with:
       target: all
@@ -33,7 +41,7 @@ jobs:
     secrets: inherit
 
   collect:
-    needs: [shared-authenticated-browser]
+    needs: [authenticated-quote-collection]
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
