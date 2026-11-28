@@ -26,7 +26,8 @@ PAGES = [
     ("sberkassa_deals", "https://sberkassa.site/deals#tab-3", "sberkassa.site"),
     ("money_storage", "https://storage.money/deals#tab-3", "storage.money"),
 ]
-CURRENCY_FIELD = re.compile(r"(?i)(currency|curr|symbol|currency_code|src_currency|dst_currency)")
+CURRENCY_FIELD = re.compile(r"(?i)(currency|curr|symbol)")
+SENSITIVE_FIELD = re.compile(r"(?i)(email|phone|name|address|password|token|secret|cookie|auth|session|csrf|account|user.?id|ip|passport)")
 RATE_FIELD = re.compile(r"(?i)(^|_)(rate|back_rate|exchange_rate|price_rate)($|_)")
 CODE = re.compile(r"^[A-Z][A-Z0-9]{1,7}$")
 RATE_LABEL = re.compile(
@@ -78,11 +79,13 @@ def response_evidence(payload):
         leaf = path.rsplit(".", 1)[-1].replace("[]", "")
         if isinstance(value, list):
             arrays[path] = len(value)
-        if CURRENCY_FIELD.search(leaf) and isinstance(value, str):
+        if SENSITIVE_FIELD.search(leaf):
+            continue
+        if CURRENCY_FIELD.search(leaf) and "commission" not in leaf.lower() and isinstance(value, str):
             code = value.strip().upper()
             if CODE.fullmatch(code):
                 currencies.add(code)
-        if RATE_FIELD.search(leaf) and isinstance(value, (int, float)) and not isinstance(value, bool):
+        if RATE_FIELD.search(leaf) and "commission" not in leaf.lower() and isinstance(value, (int, float)) and not isinstance(value, bool):
             rates.setdefault(leaf.lower(), set()).add(norm_number(value))
     return {
         "currency_codes": sorted(currencies),
