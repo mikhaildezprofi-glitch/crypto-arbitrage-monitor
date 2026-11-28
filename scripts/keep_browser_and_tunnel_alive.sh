@@ -773,6 +773,10 @@ for i in $(seq 1 900); do
       echo "SHARED_AUTH_DIAGNOSTICS_UPDATE:"
       tail -n 8 /tmp/shared-browser-auth.log 2>/dev/null || echo "SHARED_AUTH_PROBE_LOG_NOT_CREATED_YET"
     fi
+    if [ "$TARGET" = "discovery_only" ]; then
+      echo "DISCOVERY_DIAGNOSTICS_UPDATE:"
+      tail -n 35 /tmp/discovery-browser.log 2>/dev/null || echo "DISCOVERY_PROCESS_LOG_NOT_CREATED_YET"
+    fi
     if [ "$TARGET" = "all" ]; then
       for LOG in /tmp/money-storage-browser.log /tmp/sberkassa-sell-browser.log /tmp/sberkassa-exchange-browser.log; do
         echo "SHARED_TAB_LOG=$(basename "$LOG")"
