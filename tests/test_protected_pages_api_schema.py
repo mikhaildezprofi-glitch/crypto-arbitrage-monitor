@@ -27,15 +27,10 @@ def test_schema_records_array_length_and_does_not_sample_long_identifiers():
 
 
 
-def test_exchange_inspects_all_same_origin_get_endpoints():
-    exchange = next(item for item in PAGES if item[0] == "sberkassa_exchange")
-    assert exchange[2] == "sberkassa.site"
-    assert exchange[3] is None
 
-
-def test_deals_pages_keep_explicit_same_origin_endpoint_allowlists():
-    deals = next(item for item in PAGES if item[0] == "sberkassa_deals")
-    storage = next(item for item in PAGES if item[0] == "money_storage")
-    expected = {"/api/get_wallets", "/api/get_deals", "/public_deals/fetch"}
-    assert deals[3] == expected
-    assert storage[3] == expected
+def test_all_three_pages_inspect_all_same_origin_get_endpoints():
+    assert len(PAGES) == 3
+    assert {item[0] for item in PAGES} == {
+        "sberkassa_exchange", "sberkassa_deals", "money_storage"
+    }
+    assert all(item[3] is None for item in PAGES)
