@@ -13,6 +13,7 @@ def test_schema_keeps_currency_and_rate_types_but_not_sensitive_branches():
     assert "$.data[].currency" in result
     assert result["$.data[].currency"]["sample"] == "ECR"
     assert result["$.data[].rate"]["types"] == ["number"]
+    assert result["$.data[].amount"]["sample"] is None
     assert "$.data[].email" not in result
     assert "$.user_id" not in result
 
