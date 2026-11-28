@@ -10,7 +10,7 @@ DEBUG = "http://127.0.0.1:9222"
 TARGETS = Path("/tmp/shared-browser-targets.json")
 OUT = Path("protected-pages-discovery")
 PAGES = [
-    ("sberkassa_exchange", "https://sberkassa.site/exchange", "sberkassa.site", {"/api/get_wallets"}),
+    ("sberkassa_exchange", "https://sberkassa.site/exchange", "sberkassa.site", None),
     ("sberkassa_deals", "https://sberkassa.site/deals#tab-3", "sberkassa.site",
      {"/api/get_wallets", "/api/get_deals", "/public_deals/fetch"}),
     ("money_storage", "https://storage.money/deals#tab-3", "storage.money",
@@ -90,7 +90,7 @@ def inspect_page(key, url, host, allow, target_id):
             if method == "Network.requestWillBeSent":
                 request = params.get("request", {})
                 parsed = urlsplit(request.get("url", ""))
-                if parsed.hostname == host and parsed.path in allow:
+                if parsed.hostname == host and (allow is None or parsed.path in allow):
                     requests[params.get("requestId")] = {
                         "method": str(request.get("method", "")).upper(),
                         "path": parsed.path, "resource_type": params.get("type")}
@@ -107,11 +107,11 @@ def inspect_page(key, url, host, allow, target_id):
                     "mime_type": mime, "body_status": "not_json_or_unavailable", "schema": None})
         # Read bodies only after event collection, so CDP command replies cannot consume
         # other Network events from the same websocket stream.
-        for item in responses:
+        for body_index, item in enumerate(responses):
             if "json" not in item["mime_type"] or not 200 <= item["status"] < 300:
                 continue
             try:
-                body = command(ws, 10 + len(errors) + len([x for x in responses if x.get("schema")]), 
+                body = command(ws, 100 + body_index, 
                                "Network.getResponseBody", {"requestId": item["request_id"]})
                 raw = body.get("body", "")
                 if body.get("base64Encoded"):
@@ -134,7 +134,7 @@ def inspect_page(key, url, host, allow, target_id):
             "page_key": key, "requested_url": url, "captured_at_utc": now(),
             "request_inventory": list(grouped.values()), "errors": errors,
             "limitations": [
-                "Only naturally-issued allowlisted same-origin GET requests are inspected.",
+                "Only naturally-issued same-origin GET JSON responses are inspected; Exchange captures all same-origin paths, while Deals and Money Storage use the explicit endpoint allowlist.",
                 "One ordinary page reload is used to observe requests; no request is replayed.",
                 "Raw bodies are parsed in memory and discarded after schema extraction.",
                 "Sensitive-key branches and identifying string samples are omitted.",
