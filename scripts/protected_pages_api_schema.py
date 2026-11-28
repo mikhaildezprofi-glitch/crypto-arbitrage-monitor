@@ -76,7 +76,7 @@ def inspect_page(key, url, host, allow, target_id):
     try:
         command(ws, 1, "Network.enable", {"maxTotalBufferSize": 2000000, "maxResourceBufferSize": 500000})
         command(ws, 2, "Page.enable")
-        command(ws, 3, "Page.reload", {"ignoreCache": False})
+        ws.send(json.dumps({"id": 3, "method": "Page.reload", "params": {"ignoreCache": False}}))
         requests = {}
         deadline = time.monotonic() + 25
         while time.monotonic() < deadline:
@@ -84,7 +84,7 @@ def inspect_page(key, url, host, allow, target_id):
                 message = json.loads(ws.recv())
             except websocket.WebSocketTimeoutException:
                 continue
-            method, params = message.get("method"), message.get("params", {})
+            if message.get("id") == 3:\n                continue\n            method, params = message.get("method"), message.get("params", {})
             if method == "Network.requestWillBeSent":
                 request = params.get("request", {})
                 parsed = urlsplit(request.get("url", ""))
