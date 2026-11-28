@@ -304,66 +304,112 @@ fi
 echo "STANDALONE_CHROMIUM_HEALTHCHECK=OK"
 
 if [ "$TARGET" = "all" ] || [ "$TARGET" = "browser_tabs_only" ] || [ "$TARGET" = "auth_only" ]; then
-  # Remove tabs restored from the encrypted profile before opening the three
-  # required destinations. A restored homepage must never count as a target.
-  python3 - <<'PY'
+  # Reuse Chromium's existing startup pages whenever possible. Never close every
+# page target: doing so can make Chromium exit and drop the CDP listener.
+# Extra restored pages are closed only after all three required targets exist.
+python3 - <<'PY'
 import json, time, urllib.request
 from urllib.parse import quote, urlparse
+
 base = "http://127.0.0.1:9222"
 urls = [
     "https://storage.money/deals#tab-3",
     "https://sberkassa.site/deals#tab-3",
     "https://sberkassa.site/exchange",
 ]
+
 def pages():
-    with urllib.request.urlopen(base + "/json/list", timeout=5) as r:
-        return [x for x in json.load(r) if x.get("type") == "page" and x.get("id")]
-def close(target_id):
-    try:
-        urllib.request.urlopen(base + "/json/close/" + quote(target_id, safe=""), timeout=3).read()
-    except Exception:
-        pass
+    with urllib.request.urlopen(base + "/json/list", timeout=5) as response:
+        return [item for item in json.load(response)
+                if item.get("type") == "page" and item.get("id")]
+
+def destination_matches(actual_url, expected_url):
+    actual = urlparse(actual_url or "")
+    expected = urlparse(expected_url)
+    return (
+        actual.hostname,
+        actual.path.rstrip("/") or "/",
+        actual.fragment,
+    ) == (
+        expected.hostname,
+        expected.path.rstrip("/") or "/",
+        expected.fragment,
+    )
+
 def create(url):
-    req = urllib.request.Request(base + "/json/new?" + quote(url, safe=":/?=&"), method="PUT")
-    with urllib.request.urlopen(req, timeout=8) as r:
-        return json.load(r)["id"]
-for old in pages():
-    close(old["id"])
-time.sleep(1)
+    request = urllib.request.Request(
+        base + "/json/new?" + quote(url, safe=":/?=&"),
+        method="PUT",
+    )
+    with urllib.request.urlopen(request, timeout=8) as response:
+        return json.load(response)["id"]
+
 targets = {}
 for url in urls:
-    target_id = None
-    wanted = urlparse(url)
-    for attempt in range(1, 5):
-        if target_id:
-            close(target_id)
+    matching = next(
+        (page for page in pages() if destination_matches(page.get("url"), url)),
+        None,
+    )
+    target_id = matching["id"] if matching else None
+
+    if target_id:
+        print(f"STARTUP_TAB_REUSED url={url} target_id={target_id}", flush=True)
+    else:
         target_id = create(url)
         page = None
-        for _ in range(10):
+        for _ in range(20):
             time.sleep(1)
-            page = next((p for p in pages() if p["id"] == target_id), None)
-            actual = urlparse(page.get("url", "")) if page else None
-            if actual and (actual.hostname, actual.path.rstrip("/") or "/", actual.fragment) == (wanted.hostname, wanted.path.rstrip("/") or "/", wanted.fragment):
+            page = next((item for item in pages()
+                         if item["id"] == target_id), None)
+            if page and destination_matches(page.get("url"), url):
                 break
-        actual = urlparse(page.get("url", "")) if page else None
-        if actual and (actual.hostname, actual.path.rstrip("/") or "/", actual.fragment) == (wanted.hostname, wanted.path.rstrip("/") or "/", wanted.fragment):
-            print(f"STARTUP_TAB_READY url={url} attempt={attempt} target_id={target_id}", flush=True)
-            targets[url] = target_id
-            break
-        print(f"STARTUP_TAB_REDIRECT_RECOVERY url={url} attempt={attempt} actual={page.get('url','<missing>') if page else '<missing>'}", flush=True)
-    else:
-        raise SystemExit(f"STARTUP_TAB_NAVIGATION_FAILED_AFTER_4_ATTEMPTS url={url}")
-time.sleep(2)
-live = {p["id"]: p for p in pages()}
+        if not page or not destination_matches(page.get("url"), url):
+            raise SystemExit(
+                f"STARTUP_TAB_NAVIGATION_FAILED url={url} "
+                f"actual={page.get('url', '<missing>') if page else '<missing>'}"
+            )
+        print(f"STARTUP_TAB_CREATED url={url} target_id={target_id}", flush=True)
+
+    targets[url] = target_id
+
+# Validate all three destinations before closing any unrelated restored tabs.
+live = {page["id"]: page for page in pages()}
 if len(set(targets.values())) != 3 or not set(targets.values()).issubset(live):
     raise SystemExit("STARTUP_TAB_TARGET_IDS_NOT_UNIQUE_OR_MISSING")
+
 for url, target_id in targets.items():
-    wanted = urlparse(url)
-    actual = urlparse(live[target_id].get("url", ""))
-    if (actual.hostname, actual.path.rstrip("/") or "/", actual.fragment) != (wanted.hostname, wanted.path.rstrip("/") or "/", wanted.fragment):
-        raise SystemExit(f"STARTUP_TAB_FINAL_DESTINATION_MISMATCH expected={url} actual={live[target_id].get('url','')}")
+    actual_url = live[target_id].get("url", "")
+    if not destination_matches(actual_url, url):
+        raise SystemExit(
+            f"STARTUP_TAB_FINAL_DESTINATION_MISMATCH expected={url} actual={actual_url}"
+        )
+
+for page in live.values():
+    if page["id"] in targets.values():
+        continue
+    try:
+        urllib.request.urlopen(
+            base + "/json/close/" + quote(page["id"], safe=""),
+            timeout=3,
+        ).read()
+    except Exception as error:
+        print(
+            f"STARTUP_EXTRA_TAB_CLOSE_WARNING id={page['id']} "
+            f"reason={type(error).__name__}",
+            flush=True,
+        )
+
+# Confirm the required pages remain live and CDP is still answering.
+time.sleep(1)
+final_pages = {page["id"]: page for page in pages()}
+if not set(targets.values()).issubset(final_pages):
+    raise SystemExit("STARTUP_TAB_TARGET_CLOSED_UNEXPECTEDLY")
+with urllib.request.urlopen(base + "/json/version", timeout=5) as response:
+    json.load(response)
+
 print("SHARED_CHROMIUM_THREE_TARGET_TABS=VERIFIED")
 print("SHARED_CHROMIUM_DISTINCT_TARGET_IDS=3")
+print("SHARED_CHROMIUM_CDP_AFTER_TAB_SETUP=HEALTHY")
 PY
 fi
 
