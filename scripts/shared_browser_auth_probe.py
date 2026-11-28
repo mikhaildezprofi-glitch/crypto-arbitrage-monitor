@@ -19,9 +19,9 @@ STATUS_FILE = Path(os.environ.get("SHARED_AUTH_STATUS_FILE", "/tmp/shared-browse
 DEADLINE_SECONDS = int(os.environ.get("SHARED_AUTH_TIMEOUT_SECONDS", "1800"))
 
 EXPECTED = {
-    ("storage.money", "/deals"): ("money_storage", "https://storage.money/deals#tab-3"),
-    ("sberkassa.site", "/deals"): ("sberkassa_deals", "https://sberkassa.site/deals#tab-3"),
     ("sberkassa.site", "/exchange"): ("sberkassa_exchange", "https://sberkassa.site/exchange"),
+    ("sberkassa.site", "/deals"): ("sberkassa_deals", "https://sberkassa.site/deals#tab-3"),
+    ("storage.money", "/deals"): ("money_storage", "https://storage.money/deals#tab-3"),
 }
 EXPECTED_NAMES = {name for name, _ in EXPECTED.values()}
 
