@@ -10,6 +10,7 @@ on:
         default: auth_only
         options:
           - auth_only
+          - discovery_only
           - all
           - money_storage
           - sberkassa
@@ -177,6 +178,15 @@ jobs:
         with:
           path: ${{ runner.temp }}/chromium-profile-money_storage.gpg
           key: ${{ runner.os }}-chromium-profile-money_storage-${{ github.ref_name }}-${{ inputs.target || 'manual' }}-${{ github.run_id }}-${{ github.run_attempt }}
+
+      - name: Publish complete protected-page discovery artifacts
+        if: always() && hashFiles('protected-pages-discovery/**') != ''
+        uses: actions/upload-artifact@v5
+        with:
+          name: protected-pages-discovery
+          path: protected-pages-discovery/
+          if-no-files-found: warn
+          retention-days: 7
 
       - name: Publish normalized current offers
         if: always() && hashFiles('money-storage-current-offers.json') != ''
