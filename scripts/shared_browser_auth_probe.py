@@ -151,7 +151,7 @@ def classify(key: tuple[str, str], state: dict) -> str:
         # Money Storage completes E-ID on /account; this is an authenticated
         # landing page, not the requested offers page. Return to the original
         # protected route, preserving the same CDP target/tab.
-        if host == "storage.money" and path in ("/", "/home", "/index.php", "/account"):
+        if host in ("storage.money", "sberkassa.site") and path in ("/", "/home", "/index.php", "/account"):
             return "POST_AUTH_REDIRECT_HOME"
         return "POST_AUTH_REDIRECT_HOME" if host == key[0] and path in ("/", "/home", "/index.php") else "AUTH_HANDOFF_IN_PROGRESS"
     if state.get("ready") != "complete" or not state.get("titlePresent") or state.get("bodyLength", 0) < 10:
