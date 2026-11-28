@@ -114,12 +114,12 @@ def main():
   except Exception as exc: data={"schema_version":1,"page_key":key,"requested_url":url,"captured_at_utc":now(),"page_access_classification":"CAPTURE_ERROR","errors":[{"type":type(exc).__name__,"message":str(exc)[:250]}],"evidence_confidence":"NONE"}
   (OUT/filename).write_text(json.dumps(data,ensure_ascii=False,indent=2),encoding="utf-8")
   artifacts.append(data); print(f"DISCOVERY_PAGE_SAVED={key} status={data['page_access_classification']}",flush=True); time.sleep(2)
- lines=["# Protected pages discovery report","",f"Captured at UTC: {now()}","","Passive DOM and resource inventory. No quote collectors, selector changes, form submissions, transactions, cookies, browser storage, authorization headers, or raw response bodies.",""]
+ print("PROTECTED_PAGES_DOM_INVENTORY_COMPLETE=YES",flush=True)\n api=subprocess.run([sys.executable,"scripts/protected_pages_api_schema.py"],check=False)\n if api.returncode: print("API_SCHEMA_INSPECTION_FAILED=YES",flush=True); return api.returncode\n lines=["# Protected pages discovery report","",f"Captured at UTC: {now()}","","Passive DOM/resource inventory plus sanitized schemas from naturally-issued allowlisted GET JSON responses. No quote collectors, selector changes, form submissions, transactions, cookies, browser storage, authorization headers, or raw response bodies.",""]
  for a in artifacts:
   p=a.get("page",{})
   lines += [f"## {a['page_key']}",f"- Access classification: {a['page_access_classification']}",f"- Title: {p.get('title','unavailable')}",f"- Visible controls: {len(p.get('controls',[]))}",f"- Selects: {len(p.get('selects',[]))}",f"- Tables: {len(p.get('tables',[]))}",f"- Resource entries: {a.get('network_data_flow',{}).get('resource_count',0)}",f"- Currency candidates: {', '.join(p.get('currencyCodeCandidates',[])) or 'none detected'}",f"- Confidence: {a.get('evidence_confidence')}",""]
- lines += ["## Confirmed limitations","- This pass records DOM and resource timing metadata, not response-body schemas or definitive UI-to-response mappings.","- No currency pairs or directions are assumed.","- A page load is not proof of account identity.","","## Next step","Use these artifacts to select relevant GET resources for a separate sanitized response-schema inspection."]
+ lines += ["## Confirmed limitations","- This pass records DOM and resource timing metadata, not response-body schemas or definitive UI-to-response mappings.","- No currency pairs or directions are assumed.","- A page load is not proof of account identity.","","## API schema inspection","See API_SCHEMA_INSPECTION_REPORT.md and the three per-page *-api-schema.json artifacts. These record GET response schemas only; UI mapping remains unproven unless independently correlated."]
  (OUT/"PROTECTED_PAGES_DISCOVERY_REPORT.md").write_text("\n".join(lines)+"\n",encoding="utf-8")
- print("PROTECTED_PAGES_DISCOVERY_ARTIFACTS=4",flush=True); print("PROTECTED_PAGES_DISCOVERY_COMPLETE=YES",flush=True)
+ print("PROTECTED_PAGES_DISCOVERY_ARTIFACTS=8",flush=True); print("PROTECTED_PAGES_DISCOVERY_COMPLETE=YES",flush=True)
  return 0
 if __name__=="__main__": raise SystemExit(main())
