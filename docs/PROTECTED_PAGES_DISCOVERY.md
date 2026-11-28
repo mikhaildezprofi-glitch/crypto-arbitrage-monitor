@@ -57,4 +57,4 @@ Each artifact must include: schema version, requested/final URL, captured-at and
 
 ## Acceptance criteria
 
-Discovery is complete only when all three pages have separate DOM and API schema artifacts, every observed currency option and relevant data request is inventoried, the displayed values are mapped to their data source or explicitly marked unresolved, and the report clearly separates confirmed facts, hypotheses, and unknowns. A successful login or page load alone is not completion. The schema pass does not itself prove UI-to-response mapping.
+Discovery is complete only when all three pages have separate DOM and API schema artifacts, every observed currency option and relevant data request is inventoried, the displayed values are mapped to their data source or explicitly marked unresolved, and the report clearly separates confirmed facts, hypotheses, and unknowns. A successful login or page load alone is not completion. The schema pass does not itself prove UI-to-response mapping; the separate correlation pass reports exact matches and unresolved cases.
