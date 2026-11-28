@@ -219,8 +219,8 @@ echo "STANDALONE_CHROMIUM=$(basename "$(dirname "$CHROMIUM_BIN")")/chrome"
 "$CHROMIUM_BIN" --version
 : "${TARGET:?TARGET must be set}"
 if [ "$TARGET" = "all" ] || [ "$TARGET" = "browser_tabs_only" ] || [ "$TARGET" = "auth_only" ]; then
-  CHROMIUM_START_URL="https://storage.money/deals#tab-3"
-  EXTRA_START_URLS=("https://sberkassa.site/deals#tab-3" "https://sberkassa.site/exchange")
+  CHROMIUM_START_URL="https://sberkassa.site/exchange"
+  EXTRA_START_URLS=("https://sberkassa.site/deals#tab-3" "https://storage.money/deals#tab-3")
   BRIDGE_SCRIPT="all"
 elif [ "$TARGET" = "sberkassa" ]; then
   # Existing ERUB -> RUB deals collector. Keep its scope unchanged.
@@ -313,9 +313,9 @@ from urllib.parse import quote, urlparse
 
 base = "http://127.0.0.1:9222"
 urls = [
-    "https://storage.money/deals#tab-3",
-    "https://sberkassa.site/deals#tab-3",
     "https://sberkassa.site/exchange",
+    "https://sberkassa.site/deals#tab-3",
+    "https://storage.money/deals#tab-3",
 ]
 
 def pages():
