@@ -171,7 +171,7 @@ def main():
                 lines.append("  - Schema paths: %s; detailed field/type inventory is in the JSON artifact." %
                              len(item["schema"]))
         if not data["request_inventory"]:
-            lines.append("No allowlisted JSON GET response schema was captured.")
+            lines.append("No same-origin JSON GET response schema was captured.")
         lines.append("")
     lines += ["## Interpretation limits", "",
               "- Endpoint presence does not prove it populates a specific UI component.",
