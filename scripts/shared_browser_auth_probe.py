@@ -1,7 +1,7 @@
 """Authentication-only check for the three shared Chromium tabs.
 
-Reads only page URL/title metadata and boolean DOM authentication markers. It
-never reads quote values, API response bodies, cookies, or submits forms.
+Reads page URL/title/status and coarse DOM readiness signals. It never reads
+quote values, API response bodies, cookies, or submits forms.
 CAPTCHA/E-ID/MFA remain user-operated.
 """
 from __future__ import annotations
@@ -151,29 +151,18 @@ def classify(key: tuple[str, str], state: dict) -> str:
     if state.get("ready") != "complete" or not state.get("titlePresent") or state.get("bodyLength", 0) < 10:
         return "PAGE_LOADING"
 
-    # Positive site-specific DOM evidence takes precedence over the original
-    # document's navigation status, which can remain 401/403 after an SPA E-ID
-    # callback has completed without a full document navigation.
-    if key[0] == "storage.money":
-        if state.get("moneyCurrencyFormReady") and not state.get("explicitAuthFailure") and state.get("visibleLoginFormCount", 0) == 0:
-            return "AUTHENTICATED"
-    elif key[0] == "sberkassa.site":
-        if (
-            state.get("bodyLength", 0) >= 40
-            and (
-                state.get("sberkassaDealsMarker") if key[1] == "/deals"
-                else state.get("sberkassaExchangeFormReady")
-            )
-            and not state.get("explicitAuthFailure")
-            and state.get("visibleLoginFormCount", 0) == 0
-        ):
-            return "AUTHENTICATED"
-
+    # Do not require provider-specific labels, currency strings, or form IDs.
+    # These sites change their page markup frequently. A protected route that
+    # now returns a complete, substantial 200/304 document, with no visible
+    # login form or explicit session failure, is accepted for read-only
+    # inspection. This is access confirmation, not proof of account identity.
     if state.get("explicitAuthFailure") or state.get("visibleLoginFormCount", 0) > 0:
         return "LOGIN_REQUIRED"
     response_status = state.get("responseStatus", 0)
-    if response_status not in (0, 200, 304):
+    if response_status not in (200, 304):
         return "HTTP_STATUS_UNCONFIRMED"
+    if state.get("ready") == "complete" and state.get("titlePresent") and state.get("bodyLength", 0) >= 40:
+        return "AUTHENTICATED"
     return "AUTHENTICATION_UNCONFIRMED"
 
 
@@ -193,7 +182,7 @@ def diagnostic(key: tuple[str, str], state: dict) -> str:
 def main() -> int:
     print("SHARED_AUTH_PROBE=STARTED", flush=True)
     print("SHARED_AUTH_SCOPE=THREE_TABS_NO_QUOTE_COLLECTION", flush=True)
-    print("SHARED_AUTH_DETECTION=SITE_DOM_MARKERS_WITH_STALE_NAV_STATUS_GUARD", flush=True)
+    print("SHARED_AUTH_DETECTION=GENERIC_PROTECTED_PAGE_ACCESS_NO_SITE_SPECIFIC_MARKERS", flush=True)
     print("SHARED_AUTH_POST_EID_REDIRECT=AUTOMATIC_RETURN_TO_PROTECTED_ROUTE", flush=True)
     deadline = time.monotonic() + DEADLINE_SECONDS
     last_report = 0.0
