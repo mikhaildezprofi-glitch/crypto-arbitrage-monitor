@@ -42,7 +42,9 @@ class FourStepRunnerSyntaxTests(unittest.TestCase):
         browser_script = (root / "scripts" / "keep_browser_and_tunnel_alive.sh").read_text(encoding="utf-8")
         reusable += "\n" + browser_script
         self.assertIn("target: all", workflow)
-        self.assertIn("needs: [shared-authenticated-browser]", workflow)
+        self.assertIn("target: auth_only", workflow)
+        self.assertIn("needs: [authenticate-and-promote-profile]", workflow)
+        self.assertIn("needs: [authenticated-quote-collection]", workflow)
         self.assertIn("one shared Chromium, three tabs", workflow)
         self.assertIn('EXTRA_START_URLS=("https://sberkassa.site/deals#tab-3" "https://storage.money/deals#tab-3")', reusable)
         self.assertIn('CHROMIUM_START_URL="https://sberkassa.site/exchange"', reusable)
@@ -52,6 +54,7 @@ class FourStepRunnerSyntaxTests(unittest.TestCase):
         self.assertIn("SBERKASSA_STATUS_FILE=/tmp/sberkassa-sell-status", reusable)
         self.assertIn("SBERKASSA_EXCHANGE_STATUS_FILE=/tmp/sberkassa-exchange-status", reusable)
         self.assertIn("ALL_THREE_SHARED_BROWSER_TABS_COMPLETE=YES", reusable)
+        self.assertIn("SHARED_PROFILE_AUTHENTICATION_MARKERS=ALL_THREE_VERIFIED", reusable)
 
 
     def test_authenticated_profile_cache_uses_attempt_unique_key_and_auth_marker(self):
