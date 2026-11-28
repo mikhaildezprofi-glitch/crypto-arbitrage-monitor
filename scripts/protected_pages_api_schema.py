@@ -11,10 +11,8 @@ TARGETS = Path("/tmp/shared-browser-targets.json")
 OUT = Path("protected-pages-discovery")
 PAGES = [
     ("sberkassa_exchange", "https://sberkassa.site/exchange", "sberkassa.site", None),
-    ("sberkassa_deals", "https://sberkassa.site/deals#tab-3", "sberkassa.site",
-     {"/api/get_wallets", "/api/get_deals", "/public_deals/fetch"}),
-    ("money_storage", "https://storage.money/deals#tab-3", "storage.money",
-     {"/api/get_wallets", "/api/get_deals", "/public_deals/fetch"}),
+    ("sberkassa_deals", "https://sberkassa.site/deals#tab-3", "sberkassa.site", None),
+    ("money_storage", "https://storage.money/deals#tab-3", "storage.money", None),
 ]
 SENSITIVE = re.compile(r"(?i)(email|phone|mobile|name|address|password|token|secret|cookie|auth|session|csrf|account|user.?id|ip|passport|wallet.?address)")
 SAFE = re.compile(r"(?i)(currency|curr|symbol|code|rate|status|direction|from|to|count|page|limit|offset|success|type|pair)$")
@@ -134,7 +132,7 @@ def inspect_page(key, url, host, allow, target_id):
             "page_key": key, "requested_url": url, "captured_at_utc": now(),
             "request_inventory": list(grouped.values()), "errors": errors,
             "limitations": [
-                "Only naturally-issued same-origin GET JSON responses are inspected; Exchange captures all same-origin paths, while Deals and Money Storage use the explicit endpoint allowlist.",
+                "Only naturally-issued same-origin GET JSON responses are inspected across all paths on all three pages; no endpoint path is preselected.",
                 "One ordinary page reload is used to observe requests; no request is replayed.",
                 "Raw bodies are parsed in memory and discarded after schema extraction.",
                 "Sensitive-key branches and identifying string samples are omitted.",
