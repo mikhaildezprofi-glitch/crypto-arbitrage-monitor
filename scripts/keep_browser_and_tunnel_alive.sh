@@ -639,6 +639,12 @@ for i in $(seq 1 900); do
     echo "SHARED_BROWSER_TAB_STATUS money_storage=$MS_STATUS sberkassa_sell=$SS_STATUS sberkassa_exchange=$SX_STATUS"
     if [ "$MS_STATUS" = "OFFERS_READ_OK" ] && [ "$SS_STATUS" = "SBERKASSA_CAPTURE_COMPLETE" ] && [ "$SX_STATUS" = "SBERKASSA_EXCHANGE_INSPECTION_COMPLETE" ]; then
       echo "ALL_THREE_SHARED_BROWSER_TABS_COMPLETE=YES"
+      # Promote the complete profile only after all three protected-page
+      # collectors have independently completed their authenticated read.
+      printf '%s\\n' money_storage sberkassa_deals sberkassa_exchange > session-authenticated.txt
+      cp session-authenticated.txt shared-session-authenticated-tabs.txt
+      printf '%s\\n' ALL_THREE_TABS_AUTHENTICATED > /tmp/shared-browser-auth-status
+      echo "SHARED_PROFILE_AUTHENTICATION_MARKERS=ALL_THREE_VERIFIED"
       grep -hE '^(OFFERS_READ_OK|SBERKASSA_CAPTURE_|SBERKASSA_EXCHANGE_INSPECTION_COMPLETE=|SBERKASSA_EXCHANGE_DISPLAYED_RATE=|SBERKASSA_SESSION=|SBERKASSA_SESSION_AUTHENTICATED=)' /tmp/money-storage-browser.log /tmp/sberkassa-sell-browser.log /tmp/sberkassa-exchange-browser.log | tail -n 160 || true
       exit 0
     fi
