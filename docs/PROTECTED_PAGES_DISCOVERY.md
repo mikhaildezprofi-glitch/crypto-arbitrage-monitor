@@ -1,6 +1,6 @@
 # Protected pages: complete read-only discovery specification
 
-Status: DOM/resource inventory and sanitized API schema capture implemented. All three pages inspect naturally-issued same-origin GET JSON responses across all same-origin paths, without preselecting endpoint names. Live response evidence requires a successful authenticated run.
+Status: DOM/resource inventory, sanitized API schema capture, and passive API-to-UI correlation implemented. All three pages inspect naturally-issued same-origin GET JSON responses across all same-origin paths, without preselecting endpoint names. Live mapping evidence requires a successful authenticated run.
 
 ## Entry and navigation order
 
@@ -25,7 +25,7 @@ For each of the three pages, inspect and record:
 - same-origin and explicitly relevant third-party requests: method, path, resource type, sanitized query parameter names/values, status, MIME type, response timing, cache metadata and redirect chain;\n- for all three pages, naturally-issued same-origin GET JSON response schemas across all observed same-origin paths, without preselecting endpoint names. Bodies are parsed in memory and reduced to key paths, types, array sizes, and limited non-identifying currency/rate/status samples;
 - JSON response structure: envelope keys, nested field names and types, representative sanitized currency/direction/rate/time values, pagination metadata and counts;
 - whether data is rendered server-side, embedded in HTML/state, fetched through XHR/fetch, WebSocket, EventSource, or another observable mechanism;
-- the mapping between the displayed UI and the underlying request/response fields, including which response actually populates each table, dropdown and rate label;
+- the mapping between displayed UI and underlying request/response fields, including exact currency/rate matches and explicit unresolved cases;
 - observed errors, missing data, blocked requests, challenge pages, and limitations. Distinguish confirmed findings from hypotheses.
 
 Do not publish raw HTML, arbitrary response bodies, complete browser storage, cookies, authorization headers, tokens, CSRF values, personal/account data, or E-ID callback codes. Store sanitized schema/metadata and only the minimum sample values needed to prove currency/rate mapping. Redact user-identifying values and request parameters that may contain secrets.
@@ -38,6 +38,8 @@ Produce one sanitized JSON discovery artifact per page and a Markdown report tha
 - `sberkassa-deals-discovery.json`
 - `sberkassa-exchange-discovery.json`
 - `PROTECTED_PAGES_DISCOVERY_REPORT.md`\n- `money_storage-api-schema.json`, `sberkassa_deals-api-schema.json`, `sberkassa_exchange-api-schema.json`\n- `API_SCHEMA_INSPECTION_REPORT.md`
+- `sberkassa_exchange-api-ui-mapping.json`, `sberkassa_deals-api-ui-mapping.json`, `money_storage-api-ui-mapping.json`
+- `API_UI_MAPPING_REPORT.md`
 
 Each artifact must include: schema version, requested/final URL, captured-at and page-load UTC times, auth/access result, visible UI inventory, currency inventory, selected/default currency pair if any, request inventory, response schema samples, UI-to-data mapping, data-flow classification, errors, limitations, and evidence confidence.
 
