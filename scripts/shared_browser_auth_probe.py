@@ -16,6 +16,7 @@ from urllib.parse import urlparse
 
 DEBUG_ENDPOINT = "http://127.0.0.1:9222/json/list"
 STATUS_FILE = Path(os.environ.get("SHARED_AUTH_STATUS_FILE", "/tmp/shared-browser-auth-status"))
+TARGETS_FILE = Path(os.environ.get("SHARED_AUTH_TARGETS_FILE", "/tmp/shared-browser-targets.json"))
 DEADLINE_SECONDS = int(os.environ.get("SHARED_AUTH_TIMEOUT_SECONDS", "1800"))
 
 EXPECTED = {
@@ -193,15 +194,38 @@ def main() -> int:
             targets = page_targets()
             by_id = {item["id"]: item for item in targets}
             if not bound_ids:
-                initial: dict[tuple[str, str], dict] = {}
-                for item in targets:
-                    parsed = urlparse(item.get("url", ""))
-                    key = ((parsed.hostname or "").lower(), parsed.path.rstrip("/") or "/")
-                    if key in EXPECTED:
-                        initial[key] = item
-                initial_ids = [initial[key].get("id") for key in EXPECTED if key in initial]
-                if set(initial) == set(EXPECTED) and len(initial_ids) == 3 and len(set(initial_ids)) == 3:
-                    bound_ids = {key: initial[key]["id"] for key in EXPECTED}
+                # Bind by the target IDs recorded immediately after tab creation.
+                # A protected page may redirect to E-ID before this probe starts;
+                # matching only its current URL would then lose the original tab.
+                recorded: dict[str, str] = {}
+                try:
+                    recorded = json.loads(TARGETS_FILE.read_text(encoding="utf-8"))
+                except (OSError, json.JSONDecodeError):
+                    recorded = {}
+                if recorded:
+                    candidate = {
+                        key: recorded.get(target_url)
+                        for key, (_, target_url) in EXPECTED.items()
+                    }
+                    candidate_ids = list(candidate.values())
+                    if (
+                        all(candidate_ids)
+                        and len(set(candidate_ids)) == 3
+                        and all(target_id in by_id for target_id in candidate_ids)
+                    ):
+                        bound_ids = candidate
+                if not bound_ids:
+                    # Fallback for direct/manual runs without the startup map.
+                    initial: dict[tuple[str, str], dict] = {}
+                    for item in targets:
+                        parsed = urlparse(item.get("url", ""))
+                        key = ((parsed.hostname or "").lower(), parsed.path.rstrip("/") or "/")
+                        if key in EXPECTED:
+                            initial[key] = item
+                    initial_ids = [initial[key].get("id") for key in EXPECTED if key in initial]
+                    if set(initial) == set(EXPECTED) and len(initial_ids) == 3 and len(set(initial_ids)) == 3:
+                        bound_ids = {key: initial[key]["id"] for key in EXPECTED}
+                if bound_ids:
                     print("SHARED_AUTH_THREE_DISTINCT_TARGET_IDS=VERIFIED", flush=True)
             if len(bound_ids) != 3 or len(set(bound_ids.values())) != 3:
                 states = {name: "TAB_NOT_BOUND" for name in EXPECTED_NAMES}
