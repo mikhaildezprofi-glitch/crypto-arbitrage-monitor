@@ -410,8 +410,14 @@ def main() -> int:
             rateElement.innerText,
             rateElement.textContent
           ] : [];
-          const rateCandidate = rateCandidates.map(value => String(value || '').trim())
-            .find(value => value.length > 0) || '';
+          const cleanRateCandidates = rateCandidates.map(value => String(value || '').trim())
+            .filter(value => value.length > 0);
+          const isPositiveNumericRate = value =>
+            /^[+]?(?:\\d+(?:[.,]\\d*)?|[.,]\\d+)(?:[eE][+-]?\\d+)?$/.test(value)
+            && Number(value.replace(',', '.')) > 0
+            && Number.isFinite(Number(value.replace(',', '.')));
+          const rateCandidate = cleanRateCandidates.find(isPositiveNumericRate)
+            || cleanRateCandidates[0] || '';
           const rateSource = rateElement
             ? (String(rateElement.value || '').trim() ? 'value'
               : (String(rateElement.getAttribute('value') || '').trim() ? 'value_attribute'
