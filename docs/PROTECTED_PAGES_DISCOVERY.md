@@ -1,6 +1,6 @@
 # Protected pages: complete read-only discovery specification
 
-Status: DOM/resource inventory implemented; sanitized API schema capture added as the second pass. Live response evidence still requires a successful authenticated run.
+Status: DOM/resource inventory and sanitized API schema capture implemented. Exchange API discovery is broadened to all same-origin GET JSON endpoints; the other two pages retain their explicit endpoint allowlists. Live response evidence requires a successful authenticated run.
 
 ## Entry and navigation order
 
@@ -22,7 +22,7 @@ For each of the three pages, inspect and record:
 - visible page structure: headings, labels, tables, rows, cards, pagination, filters, dropdowns, form controls, selected values, all visible currency options, and displayed rates;
 - all currencies and currency identifiers actually exposed by the UI or its read-only data responses, including alternate currencies and pairs;
 - scripts and relevant static resources loaded by the page, with URL path, MIME type, status and cache/service-worker origin;
-- same-origin and explicitly relevant third-party requests: method, path, resource type, sanitized query parameter names/values, status, MIME type, response timing, cache metadata and redirect chain;\n- for the explicit allowlist only, naturally-issued same-origin GET JSON response schemas, captured in memory and reduced to key paths, types, array sizes, and limited non-identifying currency/rate/status samples;
+- same-origin and explicitly relevant third-party requests: method, path, resource type, sanitized query parameter names/values, status, MIME type, response timing, cache metadata and redirect chain;\n- for Sberkassa Exchange, naturally-issued same-origin GET JSON response schemas across all observed same-origin paths; for Sberkassa Deals and Money Storage, the explicit endpoint allowlist only. Bodies are parsed in memory and reduced to key paths, types, array sizes, and limited non-identifying currency/rate/status samples;
 - JSON response structure: envelope keys, nested field names and types, representative sanitized currency/direction/rate/time values, pagination metadata and counts;
 - whether data is rendered server-side, embedded in HTML/state, fetched through XHR/fetch, WebSocket, EventSource, or another observable mechanism;
 - the mapping between the displayed UI and the underlying request/response fields, including which response actually populates each table, dropdown and rate label;
@@ -43,7 +43,7 @@ Each artifact must include: schema version, requested/final URL, captured-at and
 
 ## Safety and execution constraints
 
-- GET-only observation. The schema inspector does not replay requests; it observes only browser-originated requests and inspects bodies only for GET responses on the explicit same-origin allowlist: `/api/get_wallets`, `/api/get_deals`, `/public_deals/fetch`. Block non-GET requests to the inspected provider origins.
+- GET-only observation. The schema inspector does not replay requests. It observes naturally-issued same-origin requests, but inspects response bodies only for GET JSON responses. On Sberkassa Exchange it inspects all same-origin GET JSON paths to discover previously unknown endpoints; on Sberkassa Deals and Money Storage it inspects only `/api/get_wallets`, `/api/get_deals`, and `/public_deals/fetch`. Non-GET responses are ignored, not blocked or modified.
 - Do not click exchange, submit, create, accept, pay, deposit, withdraw, transfer, or order controls.
 - Do not enter amounts or change currency selectors during the discovery pass. Record every available option as presented. If a control cannot be inspected without interaction, mark it as requiring a separate explicitly approved manual inspection.
 - Do not solve CAPTCHA, bypass E-ID/MFA, evade access controls, or export/replay session material.
