@@ -17,7 +17,7 @@ PAGES = [
      {"/api/get_wallets", "/api/get_deals", "/public_deals/fetch"}),
 ]
 SENSITIVE = re.compile(r"(?i)(email|phone|mobile|name|address|password|token|secret|cookie|auth|session|csrf|account|user.?id|ip|passport|wallet.?address)")
-SAFE = re.compile(r"(?i)(currency|curr|symbol|code|rate|price|status|direction|from|to|count|total|page|limit|offset|success|type|pair)$")
+SAFE = re.compile(r"(?i)(currency|curr|symbol|code|rate|status|direction|from|to|count|page|limit|offset|success|type|pair)$")
 
 
 def now():
