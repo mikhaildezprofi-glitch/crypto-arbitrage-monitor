@@ -57,6 +57,24 @@ class FourStepRunnerSyntaxTests(unittest.TestCase):
         self.assertIn("SHARED_PROFILE_AUTHENTICATION_MARKERS=ALL_THREE_VERIFIED", reusable)
 
 
+    def test_money_storage_auth_requires_initialized_protected_currency_controls(self):
+        root = Path(__file__).resolve().parents[1]
+        probe = (root / "scripts" / "shared_browser_auth_probe.py").read_text(encoding="utf-8")
+        self.assertIn('key == ("storage.money", "/deals")', probe)
+        self.assertIn('not state.get("moneyCurrencyFormReady")', probe)
+        self.assertIn('return "AUTHENTICATION_UNCONFIRMED"', probe)
+
+
+    def test_exchange_rate_reader_supports_live_input_value(self):
+        root = Path(__file__).resolve().parents[1]
+        probe = (root / "scripts" / "sberkassa_exchange_chromium_probe.py").read_text(encoding="utf-8")
+        self.assertIn("rateElement.value", probe)
+        self.assertIn("rateElement.getAttribute('data-rate')", probe)
+        self.assertIn("displayed_rate_source", probe)
+        self.assertIn("is_numeric_rate(rate_text)", probe)
+        self.assertIn("final_rate_text", probe)
+
+
     def test_authenticated_profile_cache_uses_attempt_unique_key_and_auth_marker(self):
         root = Path(__file__).resolve().parents[1]
         workflow = (root / ".github" / "workflows" / "browserless-eid-handoff-stable.yml").read_text(encoding="utf-8")
