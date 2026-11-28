@@ -94,7 +94,7 @@ class SberkassaExchangeProbeTests(unittest.TestCase):
         self.assertIn("ALL_THREE_TABS_AUTHENTICATED", source)
         self.assertIn('all(states.get(name) == "AUTHENTICATED" for name in EXPECTED_NAMES)', source)
         self.assertIn('POST_AUTH_REDIRECT_HOME', source)
-        self.assertIn('path in ("/", "/home", "/index.php", "/account")', source)
+        self.assertIn('host in ("storage.money", "sberkassa.site") and path in ("/", "/home", "/index.php", "/account")', source)
         self.assertIn('redirect_retry_interval = 10.0', source)
         self.assertIn('max_redirect_attempts = 5', source)
         self.assertIn('POST_AUTH_REDIRECT_RETRY_EXHAUSTED', source)
