@@ -159,7 +159,7 @@ def main():
               (key, len(data["request_inventory"]), len(data.get("errors", []))), flush=True)
         time.sleep(2)
     lines = ["# Sanitized API response schema inspection", "",
-             "Only page-originated GET responses from the explicit same-origin allowlist were inspected.",
+             "Only page-originated same-origin GET responses across all observed paths on all three pages were inspected; no endpoint path is preselected.",
              "Raw bodies, headers, cookies, storage and identifying values were not persisted.", ""]
     for data in results:
         lines += ["## " + data["page_key"], ""]
