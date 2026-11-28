@@ -118,7 +118,7 @@ def main():
  for a in artifacts:
   p=a.get("page",{})
   lines += [f"## {a['page_key']}",f"- Access classification: {a['page_access_classification']}",f"- Title: {p.get('title','unavailable')}",f"- Visible controls: {len(p.get('controls',[]))}",f"- Selects: {len(p.get('selects',[]))}",f"- Tables: {len(p.get('tables',[]))}",f"- Resource entries: {a.get('network_data_flow',{}).get('resource_count',0)}",f"- Currency candidates: {', '.join(p.get('currencyCodeCandidates',[])) or 'none detected'}",f"- Confidence: {a.get('evidence_confidence')}",""]
- lines += ["## Confirmed limitations","- This pass records DOM and resource timing metadata, not response-body schemas or definitive UI-to-response mappings.","- No currency pairs or directions are assumed.","- A page load is not proof of account identity.","","## API schema inspection","See API_SCHEMA_INSPECTION_REPORT.md and the three per-page *-api-schema.json artifacts. These record GET response schemas only; UI mapping remains unproven unless independently correlated."]
+ lines += ["## Confirmed limitations","- DOM/resource metadata and sanitized GET response schemas are recorded; definitive UI-to-response mappings remain unproven unless independently correlated.","- No currency pairs or directions are assumed.","- A page load is not proof of account identity.","","## API schema inspection","See API_SCHEMA_INSPECTION_REPORT.md and the three per-page *-api-schema.json artifacts. These record GET response schemas only; UI mapping remains unproven unless independently correlated."]
  (OUT/"PROTECTED_PAGES_DISCOVERY_REPORT.md").write_text("\n".join(lines)+"\n",encoding="utf-8")
  print("PROTECTED_PAGES_DISCOVERY_ARTIFACTS=8",flush=True); print("PROTECTED_PAGES_DISCOVERY_COMPLETE=YES",flush=True)
  return 0
