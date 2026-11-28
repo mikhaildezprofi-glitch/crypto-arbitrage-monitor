@@ -34,7 +34,7 @@ EXPR = r"""(() => {
   url:location.href,title:document.title,readyState:document.readyState,bodyTextLength:body.length,
   headings:els('h1,h2,h3,h4,[role=heading]').map(e=>clean(e.innerText)),
   labels:els('label,th,[aria-label],[placeholder]').map(e=>clean(e.innerText||e.getAttribute('aria-label')||e.getAttribute('placeholder'))).filter(Boolean).slice(0,500),
-  controls:controls.map(e=>({tag:e.tagName,type:e.type||null,id:e.id||null,name:e.name||null,role:e.getAttribute('role'),text:clean(e.innerText||e.value||e.getAttribute('aria-label')),disabled:!!e.disabled})).slice(0,500),
+  controls:controls.map(e=>({tag:e.tagName,type:e.type||null,id:e.id||null,name:e.name||null,role:e.getAttribute('role'),text:clean(e.innerText||e.getAttribute('aria-label')),disabled:!!e.disabled})).slice(0,500),
   selects,tables,links:els('a').slice(0,250).map(a=>({text:clean(a.innerText),href:a.href})),
   forms:els('form').map(f=>({action:f.action,method:(f.method||'get').toUpperCase(),fields:Array.from(f.querySelectorAll('input,select,textarea')).map(e=>({tag:e.tagName,type:e.type||null,name:e.name||null,id:e.id||null,placeholder:e.placeholder||null}))})),
   rateLikeText:lines.filter(x=>/(rate|курс|обмен|\d[.,]\d{2,}|\d{2,}\s*(₽|руб|usd|usdt))/i.test(x)).slice(0,120),
@@ -52,10 +52,12 @@ def safe_url(raw):
   if SECRET.search(k): continue
   q.append({"name":k,"value":v[:100] if k.lower() in SAFE_KEYS else "[redacted]"})
  return {"origin":f"{p.scheme}://{p.netloc}" if p.scheme and p.netloc else "","path":p.path[:500],"query":q,"fragment":p.fragment[:100]}
-def redact(x):
- if isinstance(x,str): return PHONE.sub("[redacted-phone]",EMAIL.sub("[redacted-email]",x))
+def redact(x, key=""):
+ if isinstance(x,str):
+  if key in {"href","action","src"} and x.startswith(("http://","https://")): return safe_url(x)
+  return PHONE.sub("[redacted-phone]",EMAIL.sub("[redacted-email]",x))
  if isinstance(x,list): return [redact(v) for v in x]
- if isinstance(x,dict): return {k:redact(v) for k,v in x.items()}
+ if isinstance(x,dict): return {k:redact(v,k) for k,v in x.items()}
  return x
 def call(ws,i,method,params=None):
  ws.send(json.dumps({"id":i,"method":method,"params":params or {}})); end=time.monotonic()+12
