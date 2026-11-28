@@ -134,9 +134,9 @@ jobs:
 
       - name: Encrypt Chromium profile for private cache
         id: encrypt-profile
-        # Only auth_only can promote a profile, and only after the shared probe
-        # has positively authenticated all three protected tabs.
-        if: success() && inputs.target == 'auth_only' && hashFiles('shared-session-authenticated-tabs.txt') != ''
+        # Promote after the dedicated auth-only pass or after all three
+        # authenticated collectors have independently succeeded.
+        if: success() && (inputs.target == 'auth_only' || inputs.target == 'all') && hashFiles('shared-session-authenticated-tabs.txt') != ''
         shell: bash
         run: |
           set -euo pipefail
