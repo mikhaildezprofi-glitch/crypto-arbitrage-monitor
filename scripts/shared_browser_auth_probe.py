@@ -164,6 +164,12 @@ def classify(key: tuple[str, str], state: dict) -> str:
     # inspection. This is access confirmation, not proof of account identity.
     if state.get("explicitAuthFailure") or state.get("visibleLoginFormCount", 0) > 0:
         return "LOGIN_REQUIRED"
+    # Money Storage's login route can return HTTP 200 with a substantial page
+    # body even while its E-ID password form is still visible or its protected
+    # deals application has not initialized. Require the actual Tom Select
+    # currency controls before accepting this tab as authenticated.
+    if key == ("storage.money", "/deals") and not state.get("moneyCurrencyFormReady"):
+        return "AUTHENTICATION_UNCONFIRMED"
     # A restored Chromium profile or an SPA completing E-ID in-place can
     # retain a stale/zero navigation responseStatus. Do not let that immutable
     # navigation metric block a currently rendered protected page. Positive
