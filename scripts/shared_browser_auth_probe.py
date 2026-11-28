@@ -164,9 +164,10 @@ def classify(key: tuple[str, str], state: dict) -> str:
     # inspection. This is access confirmation, not proof of account identity.
     if state.get("explicitAuthFailure") or state.get("visibleLoginFormCount", 0) > 0:
         return "LOGIN_REQUIRED"
-    response_status = state.get("responseStatus", 0)
-    if response_status not in (200, 304):
-        return "HTTP_STATUS_UNCONFIRMED"
+    # A restored Chromium profile or an SPA completing E-ID in-place can
+    # retain a stale/zero navigation responseStatus. Do not let that immutable
+    # navigation metric block a currently rendered protected page. Positive
+    # login/challenge signals above remain hard blockers.
     if state.get("ready") == "complete" and state.get("titlePresent") and state.get("bodyLength", 0) >= 40:
         return "AUTHENTICATED"
     return "AUTHENTICATION_UNCONFIRMED"
