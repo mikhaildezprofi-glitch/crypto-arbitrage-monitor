@@ -32,6 +32,19 @@ CURRENCY = re.compile(r"^(RUB|RUR|USDT|USD|ERUB|E-RUBLE|₽|руб\.?|тезер
 TIME_VALUE = re.compile(r"^\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}", re.I)
 
 
+def is_numeric_rate(value: object) -> bool:
+    if not isinstance(value, (str, int, float)) or isinstance(value, bool):
+        return False
+    text = str(value).strip()
+    if not re.fullmatch(r"[+]?(?:\d+(?:[.,]\d*)?|[.,]\d+)(?:[eE][+-]?\d+)?", text):
+        return False
+    try:
+        number = float(text.replace(",", "."))
+    except ValueError:
+        return False
+    return number > 0 and number < float("inf")
+
+
 def safe_location(value: str) -> str:
     parsed = urlparse(value)
     return f"{parsed.netloc}{parsed.path}"
@@ -330,7 +343,6 @@ def main() -> int:
             return 1
 
         Path("session-authenticated.txt").write_text("sberkassa\n", encoding="utf-8")
-        Path("money-storage-profile-ready.txt").write_text("profile_ready\n", encoding="utf-8")
         print("SBERKASSA_EXCHANGE_SESSION=AUTHENTICATED", flush=True)
 
         # Automatically select RUB -> USDT using only the two currency dropdowns.
@@ -670,7 +682,7 @@ def main() -> int:
                 }
                 rate_text = str(state.get("displayed_rate_text", "")).strip()
                 if (urlparse(state.get("url", "")).path.rstrip("/") == "/exchange"
-                        and pair == {"from": "RUB", "to": "USDT"} and rate_text
+                        and pair == {"from": "RUB", "to": "USDT"} and is_numeric_rate(rate_text)
                         and probe.page_loaded_at_utc):
                     observed_at = probe.page_loaded_at_utc
                     selection.update({
@@ -690,8 +702,30 @@ def main() -> int:
             STATUS_FILE.write_text("SBERKASSA_EXCHANGE_SELECTION_TIMEOUT", encoding="utf-8")
             print("SBERKASSA_EXCHANGE_SELECTION_TIMEOUT=YES", flush=True)
             return 1
+        # Re-read the visible pair and rate immediately before persisting the quote.
+        final_state = evaluate_page(page_state_expression)
+        final_labels = final_state.get("selected_labels", {})
+        final_pair = {
+            "from": currency_code(final_labels.get("from", "")),
+            "to": currency_code(final_labels.get("to", "")),
+        }
+        final_rate_text = str(final_state.get("displayed_rate_text", "")).strip()
+        if (urlparse(final_state.get("url", "")).path.rstrip("/") != "/exchange"
+                or final_pair != {"from": "RUB", "to": "USDT"}
+                or not is_numeric_rate(final_rate_text)):
+            STATUS_FILE.write_text("SBERKASSA_EXCHANGE_RATE_NOT_NUMERIC_OR_PAIR_CHANGED", encoding="utf-8")
+            print("SBERKASSA_EXCHANGE_RATE_VALIDATION_FAILED=YES", flush=True)
+            return 1
+        selection.update({
+            "selected_pair": final_pair,
+            "selected_labels": final_labels,
+            "displayed_rate_text": final_rate_text,
+            "rate_numeric": True,
+        })
+        samples.append({"observed_at_utc": selection.get("observed_at_utc", ""), "dom": final_state})
         print("SBERKASSA_EXCHANGE_UI_SELECTION=" + json.dumps(selection, ensure_ascii=False), flush=True)
         print("SBERKASSA_EXCHANGE_DISPLAYED_RATE=" + selection["displayed_rate_text"], flush=True)
+        print("SBERKASSA_EXCHANGE_RATE_NUMERIC=YES", flush=True)
         print("SBERKASSA_EXCHANGE_RATE_CAPTURE_MODE=SINGLE_DISPLAYED_RATE", flush=True)
         print("SBERKASSA_EXCHANGE_RESULT_RECEIVED=YES", flush=True)
 
