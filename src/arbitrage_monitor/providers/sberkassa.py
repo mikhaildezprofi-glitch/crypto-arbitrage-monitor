@@ -1,8 +1,10 @@
-"""Pure, read-only Sberkassa offer-card back-rate rules.
+"""Pure, read-only Sberkassa ERUB -> RUB offer quote rules.
 
-Only ERUB/RUB cards are eligible, in either currency order. The page filter
-is ignored; card-level currency identifiers determine eligibility. The first
-20 eligible back_rate values are averaged in source order.
+Freshness and rate selection are intentionally independent:
+- freshness is true when at least one correctly directed offer was created
+  within the 15 minutes preceding the collection time;
+- the rate is the arithmetic mean of back_rate from the first 20 correctly
+  directed offers in source order, regardless of their creation times.
 """
 from __future__ import annotations
 
@@ -14,6 +16,10 @@ from typing import Any
 
 FRESHNESS_WINDOW = timedelta(minutes=15)
 MAX_OFFERS = 20
+FROM_KEYS = ("from", "from_currency", "give_currency", "currency_from", "source_currency", "src")
+TO_KEYS = ("to", "to_currency", "receive_currency", "currency_to", "target_currency", "dst")
+
+
 @dataclass(frozen=True)
 class SberkassaOfferQuote:
     rate: Decimal | None
@@ -28,43 +34,23 @@ class SberkassaOfferQuote:
         return self.fresh and self.rate is not None and self.reason is None
 
 
-
-_CURRENCY_KEYS = (
-    ("from", "to"), ("from_currency", "to_currency"),
-    ("give_currency", "receive_currency"), ("currency_from", "currency_to"),
-    ("base_currency", "quote_currency"), ("source_currency", "target_currency"),
-    ("currency_give", "currency_receive"), ("currency1", "currency2"),
-)
-
-
 def _currency_code(value: Any) -> str | None:
     if isinstance(value, dict):
-        for key in ("code", "symbol", "currency", "name"):
-            if key in value:
-                result = _currency_code(value[key])
-                if result:
-                    return result
+        for key in ("code", "symbol", "name", "currency"):
+            result = _currency_code(value.get(key))
+            if result:
+                return result
         return None
-    if isinstance(value, (str, int)) and not isinstance(value, bool):
-        text = str(value).strip().upper().replace(" ", "")
-        if text in {"ERUB", "RUB"}:
-            return text
+    if isinstance(value, str):
+        normalized = value.strip().upper()
+        return normalized if normalized in {"ERUB", "RUB"} else None
     return None
 
 
-def _is_erub_rub_card(row: dict[str, Any]) -> bool:
-    for from_key, to_key in _CURRENCY_KEYS:
-        if from_key in row and to_key in row:
-            pair = (_currency_code(row[from_key]), _currency_code(row[to_key]))
-            if pair in {("ERUB", "RUB"), ("RUB", "ERUB")}:
-                return True
-    for key in ("pair", "exchange_direction", "direction"):
-        value = row.get(key)
-        if isinstance(value, str):
-            normalized = value.upper().replace(" ", "").replace("_", "/").replace("-", "/")
-            if normalized in {"ERUB/RUB", "RUB/ERUB", "ERUB>RUB", "RUB>ERUB"}:
-                return True
-    return False
+def _direction_matches(offer: dict[str, Any]) -> bool:
+    source = next((_currency_code(offer.get(key)) for key in FROM_KEYS if _currency_code(offer.get(key))), None)
+    target = next((_currency_code(offer.get(key)) for key in TO_KEYS if _currency_code(offer.get(key))), None)
+    return source == "ERUB" and target == "RUB"
 
 
 def _parse_created_at(value: Any) -> datetime | None:
@@ -142,25 +128,10 @@ def extract_erub_rub_offer_records(payload: Any, limit: int = 500) -> list[dict[
             if "back_rate" in node:
                 back_rate = node.get("back_rate")
                 create_time = node.get("create_time")
-                record: dict[str, str | None] = {
+                records.append({
                     "back_rate": str(back_rate)[:64] if back_rate is not None else None,
                     "create_time": str(create_time)[:64] if create_time is not None else None,
-                }
-                for key in (
-                    "from", "to", "from_currency", "to_currency",
-                    "give_currency", "receive_currency", "currency_from", "currency_to",
-                    "base_currency", "quote_currency", "source_currency", "target_currency",
-                    "currency_give", "currency_receive", "currency1", "currency2",
-                    "pair", "exchange_direction", "direction",
-                ):
-                    if key in node:
-                        value = node[key]
-                        code = _currency_code(value)
-                        if code:
-                            record[key] = code
-                        elif isinstance(value, str) and len(value) <= 64:
-                            record[key] = value
-                records.append(record)
+                })
                 return
             for child in node.values():
                 if isinstance(child, (dict, list)):
@@ -179,14 +150,14 @@ def build_erub_rub_offer_quote(
     *,
     now: datetime | None = None,
 ) -> SberkassaOfferQuote:
-    """Evaluate freshness across all offer cards and average first 20 back_rate values."""
+    """Evaluate freshness across all matching offers and average first 20 rates."""
     collected_at = now or datetime.now(timezone.utc)
     if collected_at.tzinfo is None:
         collected_at = collected_at.replace(tzinfo=timezone.utc)
     collected_at = collected_at.astimezone(timezone.utc)
     cutoff = collected_at - FRESHNESS_WINDOW
 
-    matching = [row for row in _offer_rows(payload) if _is_erub_rub_card(row)]
+    matching = [row for row in _offer_rows(payload) if _direction_matches(row)]
     fresh_times = [
         created
         for row in matching
@@ -197,7 +168,7 @@ def build_erub_rub_offer_quote(
 
     selected = matching[:MAX_OFFERS]
     if not selected:
-        return SberkassaOfferQuote(None, False, freshest, 0, 0, "no_erub_rub_offer_cards_with_back_rate")
+        return SberkassaOfferQuote(None, False, freshest, 0, 0, "no_matching_erub_rub_offers")
     rates = [_parse_rate(row.get("back_rate")) for row in selected]
     if any(rate is None for rate in rates):
         return SberkassaOfferQuote(None, freshest is not None, freshest, len(matching), len(selected), "invalid_back_rate_in_first_20")
@@ -209,7 +180,7 @@ def build_erub_rub_offer_quote(
 
 
 class SberkassaSnapshotQuoteProvider:
-    """Read sanitized offer cards captured from the Everyone Offers deals page."""
+    """Read sanitized ERUB -> RUB offers captured from the exact public-deals query."""
 
     def __init__(self, snapshot_path: str = "sberkassa-current-inspection.json", *, max_snapshot_age_seconds: int = 900):
         if max_snapshot_age_seconds <= 0:
@@ -249,18 +220,25 @@ class SberkassaSnapshotQuoteProvider:
         request = page.get("offer_request", {})
         if (
             request.get("path") != "/public_deals/fetch"
+            or request.get("from") != "ERUB"
+            or request.get("to") != "RUB"
             or request.get("status") != 200
         ):
-            raise RuntimeError("Sberkassa offers were not fetched from a successful public-deals request.")
+            raise RuntimeError("Sberkassa offers were not fetched using the verified ERUB -> RUB request.")
         records = page.get("offer_records")
         if not isinstance(records, list) or not records:
-            raise RuntimeError("Sberkassa snapshot contains no offer cards with back_rate.")
+            raise RuntimeError("Sberkassa snapshot contains no normalized ERUB -> RUB offers.")
 
         normalized = []
         for row in records:
             if not isinstance(row, dict):
                 raise RuntimeError("Sberkassa snapshot contains a malformed offer record.")
-            normalized.append(dict(row))
+            normalized.append({
+                "from_currency": "ERUB",
+                "to_currency": "RUB",
+                "back_rate": row.get("back_rate"),
+                "create_time": row.get("create_time"),
+            })
         result = build_erub_rub_offer_quote({"offers": normalized}, now=captured_at)
         if not result.available or result.rate is None:
             raise RuntimeError(result.reason or "Sberkassa ERUB -> RUB quote is unavailable.")
