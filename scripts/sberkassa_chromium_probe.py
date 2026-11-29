@@ -519,8 +519,13 @@ class CDP:
 
 
 def connect() -> CDP:
+    """Attach to the dedicated blank tab or an existing /deals tab.
+
+    The caller arms CDP before navigating, so authentication redirects and
+    the first page-originated offers request are observed in this session.
+    """
     deadline = time.monotonic() + 120
-    last_error = "no page target"
+    last_error = "no eligible page target"
     while time.monotonic() < deadline:
         try:
             targets = page_targets()
@@ -530,14 +535,23 @@ def connect() -> CDP:
                  and urlparse(item.get("url", "")).path.rstrip("/") == "/deals"),
                 None,
             )
+            if target is None:
+                target = next(
+                    (item for item in targets
+                     if urlparse(item.get("url", "")).scheme == "about"
+                     and urlparse(item.get("url", "")).path == "blank"),
+                    None,
+                )
             if target:
-                print("CHROMIUM_TAB_BINDING=sberkassa.site/deals TARGET_ID=" +
-                      str(target.get("id", "unknown")), flush=True)
+                parsed = urlparse(target.get("url", ""))
+                label = "sberkassa.site/deals" if parsed.hostname == "sberkassa.site" else "about:blank"
+                print("CHROMIUM_TAB_BINDING=%s TARGET_ID=%s" %
+                      (label, str(target.get("id", "unknown"))), flush=True)
                 return CDP(target["webSocketDebuggerUrl"], str(target.get("id", "")))
         except Exception as exc:
             last_error = type(exc).__name__
         time.sleep(1)
-    raise RuntimeError("Could not attach to standalone Chromium: " + last_error)
+    raise RuntimeError("Could not attach to dedicated Sberkassa Chromium tab: " + last_error)
 
 
 def main() -> int:
