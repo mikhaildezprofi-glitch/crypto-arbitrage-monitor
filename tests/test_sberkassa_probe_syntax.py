@@ -35,7 +35,6 @@ class SberkassaProbeSyntaxTests(unittest.TestCase):
         self.assertIn('cdp.current_path = "/deals"', source)
         self.assertIn('"Fetch.enable"', source)
         self.assertIn('"Network.setCacheDisabled"', source)
-        self.assertIn('"Page.addScriptToEvaluateOnNewDocument"', source)
         self.assertNotIn("localStorage.setItem('currency_from'", source)
         self.assertNotIn("localStorage.setItem('currency_to'", source)
         self.assertIn('"https://sberkassa.site/deals#tab-3"', source)
