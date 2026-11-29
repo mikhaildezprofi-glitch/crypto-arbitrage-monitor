@@ -534,7 +534,7 @@ elif [ "$TARGET" = "money_storage" ] && [ "$INSPECT_CURRENCY_FORM" = "true" ]; t
   MONEY_STORAGE_FORM_INSPECTION=1 python3 "$BRIDGE_SCRIPT" >/tmp/eid-browser.log 2>&1 &
 elif [ "$TARGET" = "sberkassa_diagnostic" ]; then
   SBERKASSA_STATUS_FILE=/tmp/eid-auth-status \
-    bash "$BRIDGE_SCRIPT" >/tmp/sberkassa-diagnostic-browser.log 2>&1 &
+    bash "$BRIDGE_SCRIPT" >/tmp/sberkassa-offers-browser.log 2>&1 &
 elif [ "$TARGET" = "sberkassa" ] && [ "$COLLECTION_EVENT_NAME" = "push" ]; then
   # Push-triggered test uses the previously saved session only. If it
   # expired, fail closed instead of waiting for a manual login.
@@ -726,23 +726,23 @@ for i in $(seq 1 900); do
         printf '%s\n' sberkassa > session-authenticated.txt
         printf '%s\n' profile_ready > sberkassa-profile-ready.txt
         echo "SBERKASSA_OFFERS_ARTIFACT_VALIDATED=YES"
-        echo "SBERKASSA_DIAGNOSTIC_AUTHENTICATED_PROFILE=VERIFIED"
-        echo "SBERKASSA_DIAGNOSTIC_COMPLETE=YES"
-        grep -E '^(SBERKASSA_SESSION=|SBERKASSA_SESSION_AUTHENTICATED=|SBERKASSA_PAGE_OFFERS |SBERKASSA_PAGE_DIRECTION_VALIDATED|SBERKASSA_ARTIFACT_WRITTEN=|SBERKASSA_CAPTURE_COMPLETE=)' /tmp/sberkassa-diagnostic-browser.log | tail -n 40 || true
+        echo "SBERKASSA_PROFILE_AUTHENTICATED=VERIFIED"
+        echo "SBERKASSA_OFFERS_CAPTURE_COMPLETE=YES"
+        grep -E '^(SBERKASSA_SESSION=|SBERKASSA_SESSION_AUTHENTICATED=|SBERKASSA_PAGE_OFFERS |SBERKASSA_BACK_RATE_AVERAGE=|SBERKASSA_CREATE_TIME_COUNT=|SBERKASSA_FRESHNESS=|SBERKASSA_CAPTURE_COMPLETE=)' /tmp/sberkassa-offers-browser.log | tail -n 40 || true
         exit 0
       fi
       echo "SBERKASSA_OFFERS_ARTIFACT_VALIDATION_FAILED"
-      cat /tmp/sberkassa-diagnostic-browser.log || true
+      cat /tmp/sberkassa-offers-browser.log || true
       exit 1
     fi
     case "$DIAG_STATUS" in
       AUTH_TIMEOUT|SBERKASSA_CAPTURE_FAILED|SBERKASSA_CAPTURE_TIMEOUT)
-        cat /tmp/sberkassa-diagnostic-browser.log || true
+        cat /tmp/sberkassa-offers-browser.log || true
         exit 1
         ;;
     esac
     if ! kill -0 "$BRIDGE_PID" 2>/dev/null; then
-      cat /tmp/sberkassa-diagnostic-browser.log || true
+      cat /tmp/sberkassa-offers-browser.log || true
       echo "SBERKASSA_OFFERS_COLLECTOR_PROCESS_EXITED"
       exit 1
     fi
