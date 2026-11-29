@@ -123,9 +123,13 @@ class SberkassaProbeSyntaxTests(unittest.TestCase):
         self.assertIn("sberkassa-page-discovery.json", workflow)
         self.assertIn('BRIDGE_SCRIPT="scripts/sberkassa_diagnostic_runner.sh"', runner)
         diagnostic_runner = (project_root / "scripts" / "sberkassa_diagnostic_runner.sh").read_text(encoding="utf-8")
-        self.assertIn("scripts/sberkassa_exchange_chromium_probe.py", diagnostic_runner)
-        self.assertIn("SBERKASSA_EXCHANGE_SESSION_AUTHENTICATED", diagnostic_runner)
+        # The diagnostic must inspect /deals directly in its own browser
+        # session. It must not depend on, launch, or authenticate via /exchange.
         self.assertIn("scripts/sberkassa_page_discovery.py", diagnostic_runner)
+        self.assertNotIn("sberkassa_exchange_chromium_probe.py", diagnostic_runner)
+        self.assertNotIn("SBERKASSA_EXCHANGE_SESSION_AUTHENTICATED", diagnostic_runner)
+        self.assertIn("Inspect the requested /deals page directly", diagnostic_runner)
+        self.assertIn("Authentication, if required", diagnostic_runner)
         self.assertIn("SBERKASSA_DIAGNOSTIC_COMPLETE=YES", runner)
 
     def test_sberkassa_uses_the_agreed_independent_freshness_and_average_rules(self):
