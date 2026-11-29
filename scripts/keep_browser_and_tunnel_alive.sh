@@ -1020,6 +1020,13 @@ PY
   fi
   sleep 2
 done
+if [ "$TARGET" = "all" ] || [ "$TARGET" = "sberkassa_all" ]; then
+  FINAL_SX_STATUS="$(cat /tmp/sberkassa-exchange-status 2>/dev/null || echo UNKNOWN)"
+elif [ "$TARGET" = "sberkassa_exchange" ]; then
+  FINAL_SX_STATUS="$(cat /tmp/eid-auth-status 2>/dev/null || echo UNKNOWN)"
+else
+  FINAL_SX_STATUS=""
+fi
 if [ ! -s sberkassa-exchange-diagnostic-report.json ] && { [ "$FINAL_SX_STATUS" = "SBERKASSA_EXCHANGE_WAITING_FOR_AUTH" ] || [ "$FINAL_SX_STATUS" = "SBERKASSA_EXCHANGE_SESSION_EXPIRED" ]; }; then
   python3 - <<'PY'
 import json
