@@ -49,6 +49,7 @@ class SberkassaAuthOnlyTests(unittest.TestCase):
             self.project_root / "scripts" / "keep_browser_and_tunnel_alive.sh"
         ).read_text(encoding="utf-8")
         self.assertIn("sberkassa_auth", workflow)
+        self.assertIn("default: sberkassa_auth", workflow)
         self.assertIn("scripts/sberkassa_auth_only.py", browser)
         self.assertIn("CHROMIUM_PROFILE_SAVE_GUARD=SBERKASSA_AUTHENTICATED", workflow)
         self.assertIn("SBERKASSA_LEGACY_COLLECTOR_TARGET_DISABLED", browser)
