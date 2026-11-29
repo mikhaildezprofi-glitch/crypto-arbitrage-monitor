@@ -227,10 +227,10 @@ elif [ "$TARGET" = "sberkassa_all" ]; then
   CHROMIUM_START_URL="https://sberkassa.site/exchange"
   EXTRA_START_URLS=()
   BRIDGE_SCRIPT="sberkassa_all"
-elif [ "$TARGET" = "sberkassa" ]; then
-  # Existing ERUB -> RUB deals collector. Keep its scope unchanged.
-  CHROMIUM_START_URL="about:blank"
-  BRIDGE_SCRIPT="scripts/sberkassa_chromium_probe.py"
+elif [ "$TARGET" = "sberkassa_auth" ] || [ "$TARGET" = "sberkassa" ]; then
+  # Authentication-only flow: one protected deals tab, no offer collection.
+  CHROMIUM_START_URL="https://sberkassa.site/deals#tab-3"
+  BRIDGE_SCRIPT="scripts/sberkassa_auth_only.py"
 elif [ "$TARGET" = "sberkassa_diagnostic" ]; then
   # The diagnostic attaches to a blank page, arms CDP, then opens /deals.
   # It does not open or inspect /exchange.
@@ -532,13 +532,12 @@ elif [ "$TARGET" = "money_storage_auth" ]; then
   python3 scripts/money_storage_session_persistence.py >/tmp/eid-browser.log 2>&1 &
 elif [ "$TARGET" = "money_storage" ] && [ "$INSPECT_CURRENCY_FORM" = "true" ]; then
   MONEY_STORAGE_FORM_INSPECTION=1 python3 "$BRIDGE_SCRIPT" >/tmp/eid-browser.log 2>&1 &
+elif [ "$TARGET" = "sberkassa_auth" ] || [ "$TARGET" = "sberkassa" ]; then
+  SBERKASSA_AUTH_STATUS_FILE=/tmp/sberkassa-auth-status \
+    python3 "$BRIDGE_SCRIPT" >/tmp/sberkassa-auth-browser.log 2>&1 &
 elif [ "$TARGET" = "sberkassa_diagnostic" ]; then
   SBERKASSA_STATUS_FILE=/tmp/eid-auth-status \
     bash "$BRIDGE_SCRIPT" >/tmp/sberkassa-offers-browser.log 2>&1 &
-elif [ "$TARGET" = "sberkassa" ] && [ "$COLLECTION_EVENT_NAME" = "push" ]; then
-  # Push-triggered test uses the previously saved session only. If it
-  # expired, fail closed instead of waiting for a manual login.
-  SBERKASSA_NONINTERACTIVE=1 python3 "$BRIDGE_SCRIPT" >/tmp/eid-browser.log 2>&1 &
 else
   # Default Money Storage mode is the original authenticated, read-only
   # quote capture. Access-only diagnostics require an explicit input.
