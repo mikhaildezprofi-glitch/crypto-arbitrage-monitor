@@ -16,6 +16,7 @@ on:
           - money_storage
           - sberkassa
           - sberkassa_exchange
+          - sberkassa_all
       inspect_currency_form:
         description: "Keep the browser open for manual Money Storage currency-form inspection"
         required: false
@@ -60,7 +61,7 @@ jobs:
       CLOUDFLARE_TUNNEL_TOKEN: ${{ secrets.CLOUDFLARE_TUNNEL_TOKEN }}
       CLOUDFLARE_TUNNEL_HOSTNAME: ${{ vars.CLOUDFLARE_TUNNEL_HOSTNAME }}
       # Sberkassa deals and exchange share only their own encrypted browser profile.
-      PROFILE_SCOPE: ${{ (inputs.target == 'sberkassa' || inputs.target == 'sberkassa_exchange' || (inputs.target == '' && github.event_name == 'push')) && 'sberkassa' || 'money_storage' }}
+      PROFILE_SCOPE: ${{ (inputs.target == 'sberkassa' || inputs.target == 'sberkassa_exchange' || inputs.target == 'sberkassa_all' || (inputs.target == '' && github.event_name == 'push')) && 'sberkassa' || 'money_storage' }}
     steps:
       - uses: actions/checkout@v5
         with:
@@ -139,7 +140,7 @@ jobs:
         id: encrypt-profile
         # Promote only after the selected scope has a positive authentication
         # marker: one Money Storage tab, or all three tabs for shared workflows.
-        if: success() && (((inputs.target == 'auth_only' || inputs.target == 'all') && hashFiles('shared-session-authenticated-tabs.txt') != '') || ((inputs.target == 'money_storage' || inputs.target == 'money_storage_auth') && hashFiles('money-storage-profile-ready.txt') != '' && hashFiles('session-authenticated.txt') != '') || ((inputs.target == 'sberkassa' || inputs.target == 'sberkassa_exchange' || (inputs.target == '' && github.event_name == 'push')) && hashFiles('sberkassa-profile-ready.txt') != '' && hashFiles('session-authenticated.txt') != ''))
+        if: success() && (((inputs.target == 'auth_only' || inputs.target == 'all') && hashFiles('shared-session-authenticated-tabs.txt') != '') || ((inputs.target == 'money_storage' || inputs.target == 'money_storage_auth') && hashFiles('money-storage-profile-ready.txt') != '' && hashFiles('session-authenticated.txt') != '') || ((inputs.target == 'sberkassa' || inputs.target == 'sberkassa_exchange' || inputs.target == 'sberkassa_all' || (inputs.target == '' && github.event_name == 'push')) && hashFiles('sberkassa-profile-ready.txt') != '' && hashFiles('session-authenticated.txt') != ''))
         shell: bash
         run: |
           set -euo pipefail
@@ -154,7 +155,7 @@ jobs:
               exit 1
             fi
             echo "CHROMIUM_PROFILE_SAVE_GUARD=MONEY_STORAGE_AUTHENTICATED"
-          elif [ "${{ inputs.target }}" = "sberkassa" ] || [ "${{ inputs.target }}" = "sberkassa_exchange" ] || { [ -z "${{ inputs.target }}" ] && [ "${{ github.event_name }}" = "push" ]; }; then
+          elif [ "${{ inputs.target }}" = "sberkassa" ] || [ "${{ inputs.target }}" = "sberkassa_exchange" ] || [ "${{ inputs.target }}" = "sberkassa_all" ] || { [ -z "${{ inputs.target }}" ] && [ "${{ github.event_name }}" = "push" ]; }; then
             if ! grep -qx 'sberkassa' session-authenticated.txt || [ ! -s sberkassa-profile-ready.txt ]; then
               echo "CHROMIUM_PROFILE_SAVE_BLOCKED: Sberkassa authorization was not confirmed"
               exit 1
