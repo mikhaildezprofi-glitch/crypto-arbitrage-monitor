@@ -83,10 +83,14 @@ class FourStepRunnerSyntaxTests(unittest.TestCase):
         sequential = browser[browser.index('if [ "$TARGET" = "sberkassa_all" ]; then\n    SX_STATUS='):browser.index('elif [ "$TARGET" = "all" ]; then', browser.index('if [ "$TARGET" = "sberkassa_all" ]; then\n    SX_STATUS='))]
         self.assertIn('SBERKASSA_BROWSER_REMAINS_OPEN_FOR_MANUAL_AUTH=YES', sequential)
         self.assertIn('SBERKASSA_EXCHANGE_SESSION_EXPIRED|SBERKASSA_EXCHANGE_WAITING_FOR_AUTH', sequential)
-        terminal_case_start = sequential.index('case "$SX_STATUS" in', sequential.index('SBERKASSA_MANUAL_EID_REQUIRED=YES'))
-        terminal_statuses = sequential[terminal_case_start:sequential.index('if [ "$SBERKASSA_DEALS_STARTED" = "1" ]', terminal_case_start)]
-        self.assertNotIn('SBERKASSA_EXCHANGE_SESSION_EXPIRED', terminal_statuses)
-        self.assertIn('SBERKASSA_EXCHANGE_AUTH_TIMEOUT', terminal_statuses)
+        status_case_start = sequential.index('case "$SX_STATUS" in')
+        status_case_end = sequential.index('if [ "$SBERKASSA_DEALS_STARTED" = "1" ]', status_case_start)
+        status_case = sequential[status_case_start:status_case_end]
+        self.assertIn('SBERKASSA_EXCHANGE_SESSION_EXPIRED|SBERKASSA_EXCHANGE_WAITING_FOR_AUTH', status_case)
+        self.assertIn('SBERKASSA_MANUAL_EID_REQUIRED=YES', status_case)
+        self.assertIn('SBERKASSA_BROWSER_REMAINS_OPEN_FOR_MANUAL_AUTH=YES', status_case)
+        self.assertIn('SBERKASSA_EXCHANGE_AUTH_TIMEOUT|SBERKASSA_EXCHANGE_SELECTION_TIMEOUT', status_case)
+        self.assertIn('SBERKASSA_EXCHANGE_STAGE_FAILED=$SX_STATUS', status_case)
         self.assertIn('SBERKASSA_STATUS_FILE=/tmp/sberkassa-sell-status', browser)
         self.assertNotIn('EXTRA_START_URLS=("https://sberkassa.site/deals#tab-3")', browser)
         deals_opened = browser.index('SBERKASSA_DEALS_TAB_OPENED_AFTER_EXCHANGE=YES')
