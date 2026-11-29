@@ -29,7 +29,7 @@ def page_targets() -> list[dict]:
     request = urllib.request.Request(DEBUG_ENDPOINT, headers={"Accept": "application/json"})
     with urllib.request.urlopen(request, timeout=5) as response:
         items = json.loads(response.read().decode("utf-8"))
-    return [
+    eligible = [
         item for item in items
         if item.get("type") == "page"
         and item.get("webSocketDebuggerUrl")
@@ -39,6 +39,14 @@ def page_targets() -> list[dict]:
             or urlparse(str(item.get("url", ""))).hostname == "e-id.cards"
         )
     ]
+    # If the E-ID handoff has already started, attach to that tab first.
+    return sorted(
+        eligible,
+        key=lambda item: 0 if (
+            urlparse(str(item.get("url", ""))).hostname == "e-id.cards"
+            or str(urlparse(str(item.get("url", ""))).hostname or "").endswith(".e-id.cards")
+        ) else 1,
+    )
 
 
 class NavigationObserver:
