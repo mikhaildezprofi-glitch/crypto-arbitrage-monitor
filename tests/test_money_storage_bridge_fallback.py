@@ -61,7 +61,7 @@ class MoneyStorageBridgeFallbackTests(unittest.TestCase):
         self.assertIn("if SESSION_CHECK or NONINTERACTIVE:", source)
         self.assertIn("not NONINTERACTIVE", source)
         self.assertIn("AUTH_REQUIRED", source)
-        self.assertIn("if not SESSION_CHECK and not RETURN_ONLY and not FORM_INSPECTION:", source)
+        self.assertIn("if not SESSION_CHECK and not AUTH_ONLY and not RETURN_ONLY and not FORM_INSPECTION:", source)
         self.assertIn("snapshot = fetch_from_authenticated_page(page)", source)
 
     def test_normal_mode_continues_after_eid_return_to_read_protected_offers(self):
