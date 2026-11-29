@@ -40,6 +40,20 @@ class SberkassaAuthOnlyTests(unittest.TestCase):
             with self.subTest(marker=marker):
                 self.assertNotIn(marker, self.source)
 
+    def test_workflow_runs_auth_only_and_encrypts_sberkassa_profile(self):
+        workflow = (
+            self.project_root / ".github" / "workflows"
+            / "browserless-eid-handoff-stable.yml"
+        ).read_text(encoding="utf-8")
+        browser = (
+            self.project_root / "scripts" / "keep_browser_and_tunnel_alive.sh"
+        ).read_text(encoding="utf-8")
+        self.assertIn("sberkassa_auth", workflow)
+        self.assertIn("scripts/sberkassa_auth_only.py", browser)
+        self.assertIn("CHROMIUM_PROFILE_SAVE_GUARD=SBERKASSA_AUTHENTICATED", workflow)
+        self.assertNotIn("sberkassa_chromium_probe.py", browser)
+        self.assertNotIn("sberkassa-current-inspection.json", workflow)
+
     def test_profile_is_promoted_only_after_eid_return_or_restored_route(self):
         self.assertIn('if eid_seen and is_sberkassa_deals(observer.current_url):', self.source)
         self.assertIn('SBERKASSA_RESTORED_PROFILE_ROUTE_STABLE', self.source)
