@@ -1,5 +1,5 @@
 """Minimal read-only collector for Sberkassa RUB -> ERUB offers.
-Only the first 20 back_rate/create_time pairs are retained. No DOM, browser
+Only sanitized rate/back_rate/create_time fields are retained. No DOM, browser
 storage, Cache Storage, IndexedDB, page text, or diagnostic inventory is read.
 """
 from __future__ import annotations
@@ -43,8 +43,9 @@ def extract_offer_candidates(payload: object) -> list[dict[str, str | None]]:
         if depth > 12 or len(records) >= MAX_SCAN_RECORDS:
             return
         if isinstance(node, dict):
-            if "back_rate" in node or "create_time" in node:
+            if any(key in node for key in ("rate", "back_rate", "create_time")):
                 records.append({
+                    "rate": scalar(node.get("rate")),
                     "back_rate": scalar(node.get("back_rate")),
                     "create_time": scalar(node.get("create_time")),
                 })
@@ -189,7 +190,7 @@ def connect() -> CDP:
 def write_artifact(request: dict, records: list[dict[str, str]]) -> tuple[Decimal, bool, datetime | None]:
     captured_at = datetime.now(timezone.utc)
     offers = [{"from_currency": "RUB", "to_currency": "ERUB",
-               "back_rate": row["back_rate"], "create_time": row["create_time"]}
+               "rate": row["rate"], "back_rate": row["back_rate"], "create_time": row["create_time"]}
               for row in records]
     quote, field = build_page_selected_offer_quote(
         {"offers": offers}, from_currency="RUB", to_currency="ERUB", now=captured_at
@@ -229,7 +230,7 @@ def main() -> int:
         cdp.command("Network.enable")
         cdp.command("Page.navigate", {"url": "https://sberkassa.site/deals#tab-3"})
         print("SBERKASSA_COLLECTOR_READY=YES", flush=True)
-        print("SBERKASSA_REQUIRED_FIELDS=back_rate,create_time", flush=True)
+        print("SBERKASSA_REQUIRED_FIELDS=rate,back_rate,create_time", flush=True)
         while True:
             cdp.pump(0.5)
             parsed = urlparse(cdp.current_url)
