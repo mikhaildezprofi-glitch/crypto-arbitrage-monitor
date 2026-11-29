@@ -156,7 +156,7 @@ jobs:
               exit 1
             fi
             echo "CHROMIUM_PROFILE_SAVE_GUARD=MONEY_STORAGE_AUTHENTICATED"
-          elif [ "${{ inputs.target }}" = "sberkassa" ] || [ "${{ inputs.target }}" = "sberkassa_exchange" ] || [ "${{ inputs.target }}" = "sberkassa_all" ] || { [ -z "${{ inputs.target }}" ] && [ "${{ github.event_name }}" = "push" ]; }; then
+          elif [ "${{ inputs.target }}" = "sberkassa" ] || [ "${{ inputs.target }}" = "sberkassa_exchange" ] || [ "${{ inputs.target }}" = "sberkassa_all" ] || [ "${{ inputs.target }}" = "sberkassa_diagnostic" ] || { [ -z "${{ inputs.target }}" ] && [ "${{ github.event_name }}" = "push" ]; }; then
             if ! grep -qx 'sberkassa' session-authenticated.txt || [ ! -s sberkassa-profile-ready.txt ]; then
               echo "CHROMIUM_PROFILE_SAVE_BLOCKED: Sberkassa authorization was not confirmed"
               exit 1
