@@ -58,17 +58,17 @@ def write_diagnostic_report(status: str, phase: str, reason: str, details: dict 
         "details": details or {},
     }
     DIAGNOSTIC_FILE.write_text(
-        json.dumps(payload, ensure_ascii=False, indent=2) + "\\n",
+        json.dumps(payload, ensure_ascii=False, indent=2) + "\n",
         encoding="utf-8",
     )
     print("SBERKASSA_DIAGNOSTIC_REPORT_WRITTEN=" + str(DIAGNOSTIC_FILE), flush=True)
     summary_path = os.environ.get("GITHUB_STEP_SUMMARY")
     if summary_path:
         with open(summary_path, "a", encoding="utf-8") as summary:
-            summary.write("\\n## Sberkassa diagnostic report\\n")
-            summary.write(f"- Status: {status}\\n- Phase: {phase}\\n- Reason: {reason}\\n")
+            summary.write("\n## Sberkassa diagnostic report\n")
+            summary.write(f"- Status: {status}\n- Phase: {phase}\n- Reason: {reason}\n")
             for key, value in (details or {}).items():
-                summary.write(f"- {key}: {value}\\n")
+                summary.write(f"- {key}: {value}\n")
 SAFE_OFFER_KEYS = re.compile(
     r"^(from|to|from_currency|to_currency|give_currency|receive_currency|"
     r"currency_from|currency_to|base_currency|quote_currency|source_currency|"
@@ -632,12 +632,12 @@ def main() -> int:
                       url: location.href,
                       title: document.title || "",
                       updateLines: (document.body ? document.body.innerText : "")
-                        .split(/\\n/)
+                        .split(/\n/)
                         .map(x => x.trim())
                         .filter(x => x && /(обновл|updated|refresh|время обнов|последн.*курс|last update)/i.test(x))
                         .slice(0, 8),
                       quoteLines: (document.body ? document.body.innerText : "")
-                        .split(/\\n/)
+                        .split(/\n/)
                         .map(x => x.trim())
                         .filter(x => x && x.length <= 200 && /(RUB|руб|₽|USDT|курс|rate|обмен)/i.test(x))
                         .slice(0, 30),
