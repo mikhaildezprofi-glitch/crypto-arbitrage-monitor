@@ -179,10 +179,11 @@ def parse_stream_quote_payload(raw: str) -> tuple[list[tuple[str, str]], list[di
 
 
 class CDP:
-    def __init__(self, ws_url: str):
+    def __init__(self, ws_url: str, target_id: str):
         self.ws = websocket.create_connection(
             ws_url, timeout=2, suppress_origin=True, enable_multithread=True
         )
+        self.target_id = str(target_id)
         self.next_id = 0
         self.pending_bodies: list[tuple[str, str, str, dict, int]] = []
         self.current_path = ""
@@ -195,6 +196,7 @@ class CDP:
                 "offer_schema_samples": [],
                 "offer_records": [],
                 "offer_request": {},
+                "offer_batches": [],
                 "http_response_headers": [],
                 "stream_quote_fields": [],
                 "request_timing": [],
@@ -214,7 +216,76 @@ class CDP:
             captured["offer_schema_samples"] = (captured["offer_schema_samples"] + samples)[:60]
 
     def close(self) -> None:
-        self.ws.close()
+        try:
+            self.ws.close()
+        except websocket.WebSocketException:
+            pass
+
+    def _command_once(self, method: str, params: dict | None = None, timeout: float = 8) -> dict:
+        self.next_id += 1
+        command_id = self.next_id
+        self.ws.send(json.dumps({"id": command_id, "method": method, "params": params or {}}))
+        deadline = time.monotonic() + timeout
+        while time.monotonic() < deadline:
+            try:
+                raw = self.ws.recv()
+            except websocket.WebSocketTimeoutException:
+                continue
+            message = json.loads(raw)
+            if "method" in message:
+                self.event(message)
+            if message.get("id") == command_id:
+                if "error" in message:
+                    raise RuntimeError("CDP command failed: " + method)
+                return message.get("result", {})
+        raise TimeoutError("CDP command timed out: " + method)
+
+    def _reconnect(self) -> None:
+        try:
+            self.ws.close()
+        except websocket.WebSocketException:
+            pass
+        deadline = time.monotonic() + 120
+        last_error = "target_not_available"
+        while time.monotonic() < deadline:
+            try:
+                target = next(
+                    (item for item in page_targets() if str(item.get("id")) == self.target_id),
+                    None,
+                )
+                if target is None:
+                    raise RuntimeError("same Chromium tab is not listed")
+                self.ws = websocket.create_connection(
+                    target["webSocketDebuggerUrl"], timeout=2,
+                    suppress_origin=True, enable_multithread=True,
+                )
+                self._command_once("Page.enable", timeout=5)
+                self._command_once("Runtime.enable", timeout=5)
+                self._command_once("Network.enable", timeout=5)
+                self._command_once("Network.setCacheDisabled", {"cacheDisabled": True}, timeout=5)
+                self._command_once(
+                    "Fetch.enable",
+                    {"patterns": [{"urlPattern": "https://sberkassa.site/*", "requestStage": "Request"}]},
+                    timeout=5,
+                )
+                print("CDP_RECONNECTED same_target_id=" + self.target_id, flush=True)
+                return
+            except Exception as exc:
+                last_error = type(exc).__name__
+                try:
+                    self.ws.close()
+                except Exception:
+                    pass
+                time.sleep(1)
+        raise RuntimeError("Could not reconnect to the same Chromium tab: " + last_error)
+
+    def command(self, method: str, params: dict | None = None, timeout: float = 8) -> dict:
+        try:
+            return self._command_once(method, params, timeout)
+        except websocket.WebSocketConnectionClosedException:
+            print("CDP_CONNECTION_CLOSED reconnecting=YES", flush=True)
+            self._reconnect()
+            return self._command_once(method, params, timeout)
 
     def event(self, message: dict) -> None:
         method = message.get("method", "")
@@ -416,16 +487,31 @@ class CDP:
                         )
                     ):
                         records = extract_erub_rub_offer_records(payload)
-                        captured["offer_request"] = {
+                        request = {
                             "path": path,
                             "from": safe_query.get("from"),
                             "to": safe_query.get("to"),
                             "status": status,
                         }
+                        direction = (request["from"], request["to"])
+                        batch = {"request": request, "records": records}
+                        batches = captured["offer_batches"]
+                        existing = next(
+                            (index for index, item in enumerate(batches)
+                             if (item.get("request", {}).get("from"), item.get("request", {}).get("to")) == direction),
+                            None,
+                        )
+                        if existing is None:
+                            batches.append(batch)
+                        else:
+                            batches[existing] = batch
+                        # Legacy fields mirror the most recently observed page request;
+                        # offer_batches is the canonical direction-preserving capture.
+                        captured["offer_request"] = request
                         captured["offer_records"] = records
                         print(
-                            "SBERKASSA_ERUB_RUB_OFFERS captured=%s status=%s"
-                            % (len(records), status),
+                            "SBERKASSA_PAGE_OFFERS captured=%s from=%s to=%s status=%s"
+                            % (len(records), request["from"], request["to"], status),
                             flush=True,
                         )
                 counts = Counter(name for name, _ in fields)
@@ -457,7 +543,7 @@ def connect() -> CDP:
             if target:
                 print("CHROMIUM_TAB_BINDING=sberkassa.site/deals TARGET_ID=" +
                       str(target.get("id", "unknown")), flush=True)
-                return CDP(target["webSocketDebuggerUrl"])
+                return CDP(target["webSocketDebuggerUrl"], str(target.get("id", "")))
         except Exception as exc:
             last_error = type(exc).__name__
         time.sleep(1)
@@ -876,17 +962,27 @@ def main() -> int:
             if seen_deals and deals_ready_since is not None and now - deals_ready_since >= 12:
                 captured_at = datetime.now(timezone.utc)
                 page_capture = cdp.capture["deals_everyone_offers"]
-                request = page_capture.get("offer_request", {})
-                records = page_capture.get("offer_records", [])
+                batches = page_capture.get("offer_batches", [])
+                erub_rub_batches = [
+                    batch for batch in batches
+                    if isinstance(batch, dict)
+                    and isinstance(batch.get("request"), dict)
+                    and batch["request"].get("path") == "/public_deals/fetch"
+                    and (batch["request"].get("from"), batch["request"].get("to")) == ("ERUB", "RUB")
+                    and batch["request"].get("status") == 200
+                    and batch.get("records")
+                ]
+                selected_batch = erub_rub_batches[-1] if erub_rub_batches else None
+                request = selected_batch["request"] if selected_batch else {}
+                records = selected_batch["records"] if selected_batch else []
                 expected_request = {
                     "path": "/public_deals/fetch",
-                    "directions": (("ERUB", "RUB"), ("RUB", "ERUB")),
+                    "direction": ("ERUB", "RUB"),
                     "status": 200,
                 }
-                request_direction = (request.get("from"), request.get("to"))
                 request_ok = (
                     request.get("path") == expected_request["path"]
-                    and request_direction in expected_request["directions"]
+                    and (request.get("from"), request.get("to")) == expected_request["direction"]
                     and request.get("status") == expected_request["status"]
                 )
                 if not request_ok or not records:
@@ -897,7 +993,7 @@ def main() -> int:
                         {
                             "expected_request": {
                                 "path": expected_request["path"],
-                                "directions": [list(pair) for pair in expected_request["directions"]],
+                                "direction": list(expected_request["direction"]),
                                 "status": expected_request["status"],
                             },
                             "actual_request": {
@@ -916,8 +1012,8 @@ def main() -> int:
                     return 1
                 normalized_offers = [
                     {
-                        "from_currency": "ERUB",
-                        "to_currency": "RUB",
+                        "from_currency": request["from"],
+                        "to_currency": request["to"],
                         "back_rate": row.get("back_rate"),
                         "create_time": row.get("create_time"),
                     }
