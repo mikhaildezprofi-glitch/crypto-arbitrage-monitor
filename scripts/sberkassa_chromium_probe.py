@@ -236,11 +236,6 @@ class CDP:
                     blocked_reason = "non_get_method"
                 elif parsed.path.rstrip("/") == "/exchange":
                     blocked_reason = "exchange_page_out_of_scope"
-                elif parsed.path == "/public_deals/fetch" and (
-                    query.get("from", [""])[0] != "ERUB"
-                    or query.get("to", [""])[0] != "RUB"
-                ):
-                    blocked_reason = "wrong_or_missing_direction"
             self.next_id += 1
             if blocked_reason:
                 self.ws.send(json.dumps({
