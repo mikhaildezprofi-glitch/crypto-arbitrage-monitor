@@ -631,7 +631,7 @@ BROWSER_LOG_LINES=0
 # Initialize it so the shared legacy status checks remain safe under set -u.
 STATUS=""
 echo "BROWSER_DIAGNOSTIC_STREAM=STARTED"
-for i in $(seq 1 1020); do
+for i in $(seq 1 900); do
   if [ "$TARGET" = "all" ]; then
     MS_STATUS="$(cat /tmp/money-storage-status 2>/dev/null || echo WAITING)"
     SS_STATUS="$(cat /tmp/sberkassa-sell-status 2>/dev/null || echo WAITING)"
