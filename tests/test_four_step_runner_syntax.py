@@ -98,11 +98,17 @@ class FourStepRunnerSyntaxTests(unittest.TestCase):
         self.assertIn("ALL_THREE_TABS_AUTHENTICATED", workflow)
         self.assertIn("(inputs.target == 'money_storage' || inputs.target == 'money_storage_auth')", workflow)
         self.assertIn("grep -qx 'money_storage' session-authenticated.txt", workflow)
-        self.assertIn("MONEY_STORAGE_SESSION_CHECK=1", workflow)
-        self.assertIn("SESSION_CHECK_RESULT status=$STATUS exit=$RESULT", workflow)
+        verification = workflow.split("verify-restored-money-storage-session:", 1)[1]
+        verification = verification.split("      - name: Upload sanitized session-check diagnostics", 1)[0]
+        browser = (root / "scripts" / "keep_browser_and_tunnel_alive.sh").read_text(encoding="utf-8")
+        helper = (root / "scripts" / "money_storage_session_persistence.py").read_text(encoding="utf-8")
         self.assertIn("CHROMIUM_PROFILE_SAVE_BLOCKED: graceful shutdown and profile flush were not confirmed", workflow)
-        self.assertIn("MONEY_STORAGE_OFFERS_JSON status=200 rows=", workflow)
-        self.assertIn("MONEY_STORAGE_PAGE_DATA_VISIBLE=YES course=YES currencies=USDT/ECR", workflow)
+        self.assertIn("money_storage_session_persistence.py", browser)
+        self.assertIn("MONEY_STORAGE_REQUIRED_URL_REACHED=YES", helper)
+        self.assertIn("MONEY_STORAGE_PROFILE_SAVE_ELIGIBLE=YES", helper)
+        self.assertIn("STATUS" != "AUTHENTICATED", verification)
+        self.assertNotIn("MONEY_STORAGE_OFFERS_JSON", verification)
+        self.assertNotIn("MONEY_STORAGE_PAGE_DATA_VISIBLE", verification)
 
     def test_sberkassa_manual_auth_keeps_browser_open_and_emits_failure_report(self):
         root = Path(__file__).resolve().parents[1]
