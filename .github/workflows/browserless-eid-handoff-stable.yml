@@ -12,6 +12,7 @@ on:
           - auth_only
           - discovery_only
           - all
+          - money_storage_auth
           - money_storage
           - sberkassa
           - sberkassa_exchange
@@ -136,13 +137,13 @@ jobs:
         id: encrypt-profile
         # Promote only after the selected scope has a positive authentication
         # marker: one Money Storage tab, or all three tabs for shared workflows.
-        if: success() && ((inputs.target == 'auth_only' || inputs.target == 'all') && hashFiles('shared-session-authenticated-tabs.txt') != '' || inputs.target == 'money_storage' && hashFiles('money-storage-profile-ready.txt') != '' && hashFiles('session-authenticated.txt') != '')
+        if: success() && ((inputs.target == 'auth_only' || inputs.target == 'all') && hashFiles('shared-session-authenticated-tabs.txt') != '' || (inputs.target == 'money_storage' || inputs.target == 'money_storage_auth') && hashFiles('money-storage-profile-ready.txt') != '' && hashFiles('session-authenticated.txt') != '')
         shell: bash
         run: |
           set -euo pipefail
-          if [ "${{ inputs.target }}" = "money_storage" ]; then
+          if [ "${{ inputs.target }}" = "money_storage_auth" ] || [ "${{ inputs.target }}" = "money_storage" ]; then
             if ! grep -qx 'money_storage' session-authenticated.txt || [ ! -s money-storage-profile-ready.txt ]; then
-              echo "CHROMIUM_PROFILE_SAVE_BLOCKED: Money Storage protected read was not confirmed"
+              echo "CHROMIUM_PROFILE_SAVE_BLOCKED: Money Storage authorization was not confirmed"
               exit 1
             fi
             echo "CHROMIUM_PROFILE_SAVE_GUARD=MONEY_STORAGE_AUTHENTICATED"
@@ -255,7 +256,7 @@ jobs:
   # offers response and pass the provider freshness check.
   # This job never opens a public remote desktop or automates CAPTCHA/E-ID/MFA.
   verify-restored-money-storage-session:
-    if: inputs.target == 'money_storage'
+    if: inputs.target == 'money_storage_auth'
     needs: cloud-browser
     runs-on: ubuntu-latest
     timeout-minutes: 12
@@ -319,7 +320,7 @@ jobs:
           cat /tmp/session-check-xvfb.log || true
           exit 1
 
-      - name: Run one restored-session and fresh-offers check
+      - name: Run one restored-session authorization check
         shell: bash
         timeout-minutes: 8
         run: |
@@ -330,79 +331,49 @@ jobs:
             echo "SESSION_CHECK_CHROMIUM_MISSING"
             exit 1
           fi
-          for attempt in 1; do
-            PROFILE_DIR="/tmp/money-storage-session-check-$attempt"
-            STATUS_FILE="/tmp/money-storage-session-status-$attempt"
-            LOG_FILE="session-check-results/attempt-$attempt.log"
-            SNAPSHOT_FILE="$GITHUB_WORKSPACE/money-storage-current-offers.json"
-            rm -rf "$PROFILE_DIR"
-            rm -f "$STATUS_FILE" "$SNAPSHOT_FILE" "$GITHUB_WORKSPACE/session-authenticated.txt"
-            mkdir -p "$PROFILE_DIR"
-            cp -a /tmp/eid-chromium-profile/. "$PROFILE_DIR/"
-            rm -f "$PROFILE_DIR/SingletonLock" "$PROFILE_DIR/SingletonCookie" "$PROFILE_DIR/SingletonSocket"
-            echo "SESSION_CHECK_ATTEMPT=$attempt/1"
-            DISPLAY=:99 "$CHROMIUM_BIN" \
-              --no-sandbox \
-              --disable-dev-shm-usage \
-              --no-first-run \
-              --no-default-browser-check \
-              --password-store=basic \
-              --remote-debugging-address=127.0.0.1 \
-              --remote-debugging-port=9222 \
-              --remote-allow-origins=* \
-              --user-data-dir="$PROFILE_DIR" \
-              --window-size=1440,900 \
-              "https://storage.money/deals#tab-3" >/tmp/money-storage-session-chrome-$attempt.log 2>&1 &
-            BROWSER_PID=$!
-            set +e
-            MONEY_STORAGE_NONINTERACTIVE=1 \
-            MONEY_STORAGE_STATUS_FILE="$STATUS_FILE" \
-            timeout 240s python3 scripts/money_storage_chromium_bridge.py >"$LOG_FILE" 2>&1
-            RESULT=$?
-            set -e
-            kill -TERM "$BROWSER_PID" 2>/dev/null || true
-            wait "$BROWSER_PID" 2>/dev/null || true
-            STATUS="$(cat "$STATUS_FILE" 2>/dev/null || echo NO_STATUS)"
-            echo "SESSION_CHECK_ATTEMPT_RESULT=$attempt status=$STATUS exit=$RESULT"
-            if [ "$RESULT" -ne 0 ] || [ "$STATUS" != "OFFERS_READ_OK" ] || [ ! -s "$SNAPSHOT_FILE" ]; then
-              cat "$LOG_FILE"
-              echo "SESSION_CHECK_FAILED attempt=$attempt status=$STATUS"
-              exit 1
-            fi
-            python3 - "$SNAPSHOT_FILE" <<'PY'
-          import json
-          import sys
-          from datetime import datetime, timezone
-          from decimal import Decimal
-
-          with open(sys.argv[1], encoding="utf-8") as handle:
-              snapshot = json.load(handle)
-          if snapshot.get("source") != "money_storage" or snapshot.get("tab") != "everyone_offers":
-              raise SystemExit("SESSION_CHECK_INVALID_SNAPSHOT_SOURCE")
-          if snapshot.get("pair") != "USDT/ECR" or snapshot.get("freshness_confirmed") is not True:
-              raise SystemExit("SESSION_CHECK_INVALID_PAIR_OR_FRESHNESS")
-          count = snapshot.get("offer_count")
-          if not isinstance(count, int) or not 1 <= count <= 20:
-              raise SystemExit("SESSION_CHECK_INVALID_OFFER_COUNT")
-          rate = Decimal(str(snapshot.get("rate", "")))
-          if not rate.is_finite() or rate <= 0:
-              raise SystemExit("SESSION_CHECK_INVALID_RATE")
-          observed = datetime.fromisoformat(snapshot["observed_at"]).astimezone(timezone.utc)
-          newest = datetime.fromisoformat(snapshot["newest_offer_created_at"]).astimezone(timezone.utc)
-          age = (observed - newest).total_seconds()
-          if age < 0 or age > 900:
-              raise SystemExit("SESSION_CHECK_STALE_OR_FUTURE_OFFERS")
-          print(f"SESSION_CHECK_QUOTE_VALID offers={count} rate={rate} newest_age_seconds={age:.1f}")
-          PY
-            grep -E '^(MONEY_STORAGE_SESSION=|OFFERS_READ_OK|AUTH_REQUIRED|OFFERS_READ_FAILED)' "$LOG_FILE" || true
-          done
-          echo "SESSION_CHECK_RESULT=1_OF_1_SUCCESS"
+          PROFILE_DIR="/tmp/money-storage-session-check"
+          STATUS_FILE="/tmp/money-storage-session-status"
+          LOG_FILE="session-check-results/authorization.log"
+          rm -rf "$PROFILE_DIR"
+          rm -f "$STATUS_FILE"
+          mkdir -p "$PROFILE_DIR"
+          cp -a /tmp/eid-chromium-profile/. "$PROFILE_DIR/"
+          rm -f "$PROFILE_DIR/SingletonLock" "$PROFILE_DIR/SingletonCookie" "$PROFILE_DIR/SingletonSocket"
+          DISPLAY=:99 "$CHROMIUM_BIN" \
+            --no-sandbox \
+            --disable-dev-shm-usage \
+            --no-first-run \
+            --no-default-browser-check \
+            --password-store=basic \
+            --remote-debugging-address=127.0.0.1 \
+            --remote-debugging-port=9222 \
+            --remote-allow-origins=* \
+            --user-data-dir="$PROFILE_DIR" \
+            --window-size=1440,900 \
+            "https://storage.money/deals#tab-3" >/tmp/money-storage-session-chrome.log 2>&1 &
+          BROWSER_PID=$!
+          set +e
+          MONEY_STORAGE_SESSION_CHECK=1 \
+          MONEY_STORAGE_NONINTERACTIVE=1 \
+          MONEY_STORAGE_STATUS_FILE="$STATUS_FILE" \
+          timeout 240s python3 scripts/money_storage_chromium_bridge.py >"$LOG_FILE" 2>&1
+          RESULT=$?
+          set -e
+          kill -TERM "$BROWSER_PID" 2>/dev/null || true
+          wait "$BROWSER_PID" 2>/dev/null || true
+          STATUS="$(cat "$STATUS_FILE" 2>/dev/null || echo NO_STATUS)"
+          echo "SESSION_CHECK_RESULT status=$STATUS exit=$RESULT"
+          if [ "$RESULT" -ne 0 ] || [ "$STATUS" != "SESSION_AUTHENTICATED" ]; then
+            cat "$LOG_FILE"
+            echo "SESSION_CHECK_FAILED status=$STATUS"
+            exit 1
+          fi
+          grep -E '^(SESSION_AUTHENTICATED|AUTH_REQUIRED)' "$LOG_FILE" || true
           {
-            echo "## Money Storage restored-session verification"
-            echo "- One fresh Chromium process restored the encrypted profile from the cache saved by the interactive job."
-            echo "- The process read the page-originated protected Everyone Offers response for ECR -> USDT raw fields (displayed USDT -> ECR)."
-            echo "- The response passed the 900-second provider create_time freshness check and the first-20 rate average validation."
-            echo "- No CAPTCHA, E-ID, MFA, or login challenge was automated."
+            echo "## Money Storage restored-session authorization verification"
+            echo "- A fresh Chromium process restored the encrypted profile saved by the interactive authorization job."
+            echo "- The protected /deals page returned HTTP 200 without a login or expired-session marker."
+            echo "- No offers API, quote values, or freshness data were requested."
           } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Upload sanitized session-check diagnostics
