@@ -55,14 +55,14 @@ class SberkassaOfferQuoteTests(unittest.TestCase):
         quote = build_erub_rub_offer_quote(payload, now=NOW)
         self.assertFalse(quote.fresh)
 
-    def test_wrong_direction_is_excluded(self):
+    def test_back_rate_is_used_even_when_card_direction_is_reversed(self):
         payload = {"offers": [
             offer("100", NOW.isoformat(), "RUB", "ERUB"),
             *[offer("25", NOW.isoformat(), "ERUB", "RUB") for _ in range(20)],
         ]}
         quote = build_erub_rub_offer_quote(payload, now=NOW)
-        self.assertEqual(quote.rate, Decimal("25"))
-        self.assertEqual(quote.matching_offer_count, 20)
+        self.assertEqual(quote.rate, Decimal("28.57142857142857142857142857"))
+        self.assertEqual(quote.matching_offer_count, 21)
 
     def test_fewer_than_twenty_matching_offers_average_all_available(self):
         rows = [offer("25", NOW.isoformat()) for _ in range(19)]
