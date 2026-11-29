@@ -71,6 +71,19 @@ class SberkassaProbeTests(unittest.TestCase):
         self.assertEqual(records[-1]["back_rate"], "20")
         self.assertEqual(set(records[0]), {"back_rate", "create_time"})
 
+        malformed_first = {"offers": [
+            {"back_rate": None, "create_time": None},
+            *[
+                {"back_rate": str(index), "create_time": f"2026-11-30T10:{index:02d}:00Z"}
+                for index in range(1, 25)
+            ],
+        ]}
+        preserved = namespace["extract_first_twenty"](malformed_first)
+        self.assertEqual(len(preserved), 20)
+        self.assertIsNone(preserved[0]["back_rate"])
+        self.assertIsNone(preserved[0]["create_time"])
+        self.assertEqual(preserved[-1]["back_rate"], "19")
+
 
 if __name__ == "__main__":
     unittest.main()
