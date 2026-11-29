@@ -94,7 +94,7 @@ class SberkassaExchangeProbeTests(unittest.TestCase):
         self.assertIn("path: sberkassa-exchange-diagnostic-report.json", workflow)
         self.assertIn("SBERKASSA_EXCHANGE_INSPECTION_COMPLETE", workflow)
         self.assertIn("SBERKASSA_EXCHANGE_SELECTION_TIMEOUT", workflow)
-        self.assertIn('case "$SX_STATUS" in SBERKASSA_EXCHANGE_INSPECTION_COMPLETE|SBERKASSA_EXCHANGE_AUTH_TIMEOUT|SBERKASSA_EXCHANGE_SELECTION_TIMEOUT|SBERKASSA_EXCHANGE_PROBE_FAILED|SBERKASSA_EXCHANGE_PROCESS_EXITED)', workflow)
+        self.assertIn('case "$SX_STATUS" in SBERKASSA_EXCHANGE_INSPECTION_COMPLETE|SBERKASSA_EXCHANGE_AUTH_TIMEOUT|SBERKASSA_EXCHANGE_SELECTION_TIMEOUT|SBERKASSA_EXCHANGE_RATE_NOT_NUMERIC_OR_PAIR_CHANGED|SBERKASSA_EXCHANGE_PROBE_FAILED|SBERKASSA_EXCHANGE_PROCESS_EXITED)', workflow)
         self.assertIn("timeout-minutes: 40", workflow)
         self.assertIn("timeout-minutes: 35", workflow)
         self.assertIn("seq 1 900", workflow)
