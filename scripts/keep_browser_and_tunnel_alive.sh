@@ -232,8 +232,9 @@ elif [ "$TARGET" = "sberkassa" ]; then
   CHROMIUM_START_URL="about:blank"
   BRIDGE_SCRIPT="scripts/sberkassa_chromium_probe.py"
 elif [ "$TARGET" = "sberkassa_diagnostic" ]; then
-  # Diagnostic attaches to about:blank, enables CDP, then navigates to deals.
-  CHROMIUM_START_URL="about:blank"
+  # The exchange probe binds to an existing /exchange tab before enabling
+  # CDP interception. Starting at about:blank leaves it waiting forever.
+  CHROMIUM_START_URL="https://sberkassa.site/exchange"
   BRIDGE_SCRIPT="scripts/sberkassa_diagnostic_runner.sh"
 elif [ "$TARGET" = "sberkassa_exchange" ]; then
   # Separate authenticated /exchange discovery probe. It blocks all
