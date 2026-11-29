@@ -399,6 +399,57 @@ def main() -> int:
             }).filter(x => x.text);
           };
           const fromLabel = label('from'), toLabel = label('to');
+          const fromSelect = document.querySelector('#currency_from');
+          const toSelect = document.querySelector('#currency_to');
+          const selectedOption = select => select && select.selectedOptions && select.selectedOptions[0];
+          const optionCurrencyId = option => option
+            ? (option.getAttribute('data-currency-id') || option.dataset?.currencyId || option.value || '')
+            : '';
+          // The exchange page preloads the conversion matrix. convert.js reads
+          // rates[to.currency_id][from.currency_id] after SelectBoxIt changes.
+          // Resolve a selected wallet option to its currency_id without emitting
+          // wallet identifiers into diagnostics or artifacts.
+          const walletCurrencyId = (option, select) => {
+            if (!option) return '';
+            const direct = optionCurrencyId(option);
+            const walletId = String(option.value || '');
+            const roots = [
+              window.wallets, window.wallet_list, window.user_wallets,
+              window.walletStore, window.walletsStore, window.wallets_data
+            ];
+            const seen = new Set();
+            const visit = (node, depth) => {
+              if (!node || typeof node !== 'object' || depth > 5 || seen.has(node)) return '';
+              seen.add(node);
+              if (!Array.isArray(node) && String(node.id ?? node.wallet_id ?? node.value ?? '') === walletId) {
+                const cid = node.currency_id ?? node.currencyId ?? node.currency?.id;
+                if (cid !== undefined && cid !== null) return String(cid);
+              }
+              const values = Array.isArray(node) ? node : Object.values(node);
+              for (const child of values.slice(0, 300)) {
+                const found = visit(child, depth + 1);
+                if (found) return found;
+              }
+              return '';
+            };
+            for (const root of roots) {
+              const found = visit(root, 0);
+              if (found) return found;
+            }
+            return direct;
+          };
+          const fromCurrencyId = walletCurrencyId(selectedOption(fromSelect), fromSelect);
+          const toCurrencyId = walletCurrencyId(selectedOption(toSelect), toSelect);
+          let matrixRate = '';
+          let matrixRateSource = 'rates_matrix_unavailable';
+          try {
+            const matrix = typeof rates !== 'undefined' ? rates : window.rates;
+            const candidate = matrix && matrix[toCurrencyId] && matrix[toCurrencyId][fromCurrencyId];
+            if (candidate !== undefined && candidate !== null && String(candidate).trim() !== '') {
+              matrixRate = String(candidate).trim();
+              matrixRateSource = 'rates[to.currency_id][from.currency_id]';
+            }
+          } catch (_) {}
           const rateElement = document.querySelector('#current_rate');
           // Some versions render #current_rate as an input whose live quote is
           // held in .value, not innerText. Read the live value first, then the
@@ -416,19 +467,28 @@ def main() -> int:
             /^[+]?(?:\\d+(?:[.,]\\d*)?|[.,]\\d+)(?:[eE][+-]?\\d+)?$/.test(value)
             && Number(value.replace(',', '.')) > 0
             && Number.isFinite(Number(value.replace(',', '.')));
-          const rateCandidate = cleanRateCandidates.find(isPositiveNumericRate)
-            || cleanRateCandidates[0] || '';
-          const rateSource = rateElement
+          const displayedText = cleanRateCandidates.find(value => /\\bRUB\\b/i.test(value)
+            && /\\bUSDT\\b/i.test(value)) || cleanRateCandidates[0] || '';
+          const displayedNumber = (displayedText.match(/(?:^|=)\\s*([+]?(?:\\d+(?:[.,]\\d*)?|[.,]\\d+)(?:[eE][+-]?\\d+)?)(?=\\s|$)/) || [])[1] || '';
+          const rateCandidate = isPositiveNumericRate(matrixRate) ? matrixRate
+            : (cleanRateCandidates.find(isPositiveNumericRate) || displayedNumber || '');
+          const rateSource = isPositiveNumericRate(matrixRate) ? matrixRateSource
+            : (cleanRateCandidates.find(isPositiveNumericRate) ? 'dom_numeric'
+              : (displayedNumber ? 'dom_pair_text_extracted' : (rateElement
             ? (String(rateElement.value || '').trim() ? 'value'
               : (String(rateElement.getAttribute('value') || '').trim() ? 'value_attribute'
                 : (String(rateElement.getAttribute('data-rate') || '').trim() ? 'data_rate'
                   : (String(rateElement.innerText || '').trim() ? 'innerText' : 'textContent'))))
-            : 'missing_element';
+            : 'missing_element'));
           return {
             url:location.href,
+            rate_numeric_text:rateCandidate,
+            rate_source:rateSource,
+            displayed_rate_text:displayedText.slice(0,180),
+            matrix_rate_available:isPositiveNumericRate(matrixRate),
+            currency_ids_resolved:!!(fromCurrencyId && toCurrencyId),
             title:document.title,
             selected_labels:{from:fromLabel,to:toLabel},
-            displayed_rate_text:rateCandidate.slice(0,180),
             displayed_rate_source:rateSource,
             triggers:{
               from:rect(document.querySelector('#currency_fromSelectBoxIt')),
@@ -706,7 +766,7 @@ def main() -> int:
                     "from": currency_code(labels.get("from", "")),
                     "to": currency_code(labels.get("to", "")),
                 }
-                rate_text = str(state.get("displayed_rate_text", "")).strip()
+                rate_text = str(state.get("rate_numeric_text", "")).strip()
                 if (urlparse(state.get("url", "")).path.rstrip("/") == "/exchange"
                         and pair == {"from": "RUB", "to": "USDT"} and is_numeric_rate(rate_text)
                         and probe.page_loaded_at_utc):
@@ -714,7 +774,9 @@ def main() -> int:
                     selection.update({
                         "selected_pair": pair,
                         "selected_labels": labels,
-                        "displayed_rate_text": rate_text,
+                        "displayed_rate_text": str(state.get("displayed_rate_text", "")).strip(),
+                        "numeric_rate": rate_text,
+                        "rate_source": state.get("rate_source", ""),
                         "selection_confirmed": True,
                         "observed_at_utc": observed_at,
                     })
@@ -735,7 +797,7 @@ def main() -> int:
             "from": currency_code(final_labels.get("from", "")),
             "to": currency_code(final_labels.get("to", "")),
         }
-        final_rate_text = str(final_state.get("displayed_rate_text", "")).strip()
+        final_rate_text = str(final_state.get("rate_numeric_text", "")).strip()
         if (urlparse(final_state.get("url", "")).path.rstrip("/") != "/exchange"
                 or final_pair != {"from": "RUB", "to": "USDT"}
                 or not is_numeric_rate(final_rate_text)):
@@ -745,7 +807,9 @@ def main() -> int:
         selection.update({
             "selected_pair": final_pair,
             "selected_labels": final_labels,
-            "displayed_rate_text": final_rate_text,
+            "displayed_rate_text": str(final_state.get("displayed_rate_text", "")).strip(),
+            "numeric_rate": final_rate_text,
+            "rate_source": final_state.get("rate_source", ""),
             "rate_numeric": True,
         })
         samples.append({"observed_at_utc": selection.get("observed_at_utc", ""), "dom": final_state})
@@ -771,6 +835,8 @@ def main() -> int:
                 "selected_pair": samples[-1]["dom"].get("selected_pair", {}) if samples else {},
                 "selected_labels": samples[-1]["dom"].get("selected_labels", {}) if samples else {},
                 "displayed_rate_text": samples[-1]["dom"].get("displayed_rate_text", "") if samples else "",
+                "numeric_rate": samples[-1]["dom"].get("rate_numeric_text", "") if samples else "",
+                "rate_source": samples[-1]["dom"].get("rate_source", "") if samples else "",
                 "observed_at_utc": samples[-1].get("observed_at_utc", "") if samples else "",
             }),
             "dom_samples": samples,
