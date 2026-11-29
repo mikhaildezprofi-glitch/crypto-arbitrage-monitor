@@ -110,6 +110,7 @@ class FourStepRunnerSyntaxTests(unittest.TestCase):
         self.assertIn('write_diagnostic_report(', probe)
         self.assertIn('expected_public_deals_request_or_records_missing', probe)
         self.assertIn('unhandled_probe_exception', probe)
+        self.assertIn('STATUS_FILE.write_text("SBERKASSA_SESSION_AUTHENTICATED"', probe)
 
         browser = (root / "scripts" / "keep_browser_and_tunnel_alive.sh").read_text(encoding="utf-8")
         self.assertIn('SHARED_BROWSER_ALL_COLLECTORS_TERMINAL=YES', browser)
@@ -118,6 +119,7 @@ class FourStepRunnerSyntaxTests(unittest.TestCase):
         self.assertIn('for i in $(seq 1 900); do', browser)
         self.assertIn('manual_login_not_completed_within_30_minute_browser_window', browser)
         self.assertIn('SBERKASSA_DIAGNOSTIC_REPORT_WRITTEN=sberkassa-diagnostic-report.json', browser)
+        self.assertIn('authenticated_but_quote_capture_not_completed_within_30_minute_browser_window', browser)
 
         workflow = (root / ".github" / "workflows" / "browserless-eid-handoff-stable.yml").read_text(encoding="utf-8")
         self.assertIn("name: Publish Sberkassa failure diagnostics", workflow)
