@@ -11,9 +11,13 @@ class MoneyStorageSessionVerificationWorkflowTests(unittest.TestCase):
 
         self.assertIn("MONEY_STORAGE_SESSION_CHECK=1", verification)
         self.assertIn("MONEY_STORAGE_NONINTERACTIVE=1", verification)
+        self.assertIn("MONEY_STORAGE_AUTH_PROBE status=200", verification)
+        self.assertIn("protected_wallet_probe=200", verification)
+        self.assertIn("CHROMIUM_PROFILE_SHUTDOWN_VERIFIED=YES", workflow)
         self.assertIn('STATUS" != "SESSION_AUTHENTICATED"', verification)
         self.assertIn("SESSION_CHECK_RESULT status=$STATUS exit=$RESULT", verification)
-        self.assertIn("No offers API, quote values, or freshness data were requested.", verification)
+        self.assertIn("MONEY_STORAGE_OFFERS_ENDPOINT=BLOCKED", verification)
+        self.assertIn("SESSION_CHECK_PAGE_RELOAD=TRIGGERED", verification)
         self.assertNotIn("money-storage-current-offers.json", verification)
         self.assertNotIn("fetch_from_authenticated_page", verification)
 
