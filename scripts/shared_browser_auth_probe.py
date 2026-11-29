@@ -57,7 +57,18 @@ STATE_EXPRESSION = """(() => {
   const hasLogoutControl = visibleAuthControls.some(text => /(^|\b)(log out|logout|sign out)(\b|$)|выйти/.test(text));
   const from = document.querySelector('#select_from');
   const to = document.querySelector('#select_to');
-  const moneyCurrencyFormReady = !!(visible(from) && visible(to) && from.tomselect && to.tomselect);
+  const fromOptions = from?.tomselect?.options || {};
+  const toOptions = to?.tomselect?.options || {};
+  const moneyRequiredCurrencyOptionsReady = !!(
+    Object.prototype.hasOwnProperty.call(fromOptions, 'ECR')
+    && Object.prototype.hasOwnProperty.call(toOptions, 'USDT')
+  );
+  const moneyCurrencyFormReady = !!(
+    visible(from) && visible(to) && from.tomselect && to.tomselect
+    && moneyRequiredCurrencyOptionsReady
+    && typeof from.tomselect.setValue === 'function'
+    && typeof to.tomselect.setValue === 'function'
+  );
   const sberkassaDealsMarker = /курс\s*:/i.test(body) && /\berub\b/i.test(body) && (/\brub\b/i.test(body) || /рубл/i.test(body));
   const exchangeFrom = document.querySelector('#currency_fromSelectBoxIt');
   const exchangeTo = document.querySelector('#currency_toSelectBoxIt');
@@ -74,6 +85,9 @@ STATE_EXPRESSION = """(() => {
     visibleLoginFormCount: loginForms.length,
     hasLogoutControl,
     moneyCurrencyFormReady,
+    moneyRequiredCurrencyOptionsReady,
+    moneyFromOptionCount: Object.keys(fromOptions).length,
+    moneyToOptionCount: Object.keys(toOptions).length,
     sberkassaDealsMarker,
     sberkassaExchangeFormReady,
     challenge,
@@ -185,6 +199,8 @@ def diagnostic(key: tuple[str, str], state: dict) -> str:
         f"password_fields={state.get('visiblePasswordFieldCount', 0)} "
         f"login_forms={state.get('visibleLoginFormCount', 0)} "
         f"money_form={int(bool(state.get('moneyCurrencyFormReady')))} "
+        f"money_required_options={int(bool(state.get('moneyRequiredCurrencyOptionsReady')))} "
+        f"money_option_counts={state.get('moneyFromOptionCount', 0)}/{state.get('moneyToOptionCount', 0)} "
         f"sberkassa_deals_marker={int(bool(state.get('sberkassaDealsMarker')))} "
         f"sberkassa_exchange_form={int(bool(state.get('sberkassaExchangeFormReady')))} "
         f"explicit_auth_failure={int(bool(state.get('explicitAuthFailure')))}"
@@ -194,7 +210,7 @@ def diagnostic(key: tuple[str, str], state: dict) -> str:
 def main() -> int:
     print("SHARED_AUTH_PROBE=STARTED", flush=True)
     print("SHARED_AUTH_SCOPE=THREE_TABS_NO_QUOTE_COLLECTION", flush=True)
-    print("SHARED_AUTH_DETECTION=GENERIC_PROTECTED_PAGE_ACCESS_NO_SITE_SPECIFIC_MARKERS", flush=True)
+    print("SHARED_AUTH_DETECTION=MONEY_STORAGE_REQUIRES_ECR_USDT_OPTIONS; SBERKASSA_SESSIONS_CHECKED_INDEPENDENTLY", flush=True)
     print("SHARED_AUTH_POST_EID_REDIRECT=AUTOMATIC_RETURN_TO_PROTECTED_ROUTE", flush=True)
     deadline = time.monotonic() + DEADLINE_SECONDS
     last_report = 0.0
