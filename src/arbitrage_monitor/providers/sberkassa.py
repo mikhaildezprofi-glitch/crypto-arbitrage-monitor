@@ -220,11 +220,10 @@ class SberkassaSnapshotQuoteProvider:
         request = page.get("offer_request", {})
         if (
             request.get("path") != "/public_deals/fetch"
-            or request.get("from") != "ERUB"
-            or request.get("to") != "RUB"
+            or {str(request.get("from", "")).upper(), str(request.get("to", "")).upper()} != {"ERUB", "RUB"}
             or request.get("status") != 200
         ):
-            raise RuntimeError("Sberkassa offers were not fetched using the verified ERUB -> RUB request.")
+            raise RuntimeError("Sberkassa offers were not fetched using the verified ERUB/RUB deals request.")
         records = page.get("offer_records")
         if not isinstance(records, list) or not records:
             raise RuntimeError("Sberkassa snapshot contains no normalized ERUB -> RUB offers.")
