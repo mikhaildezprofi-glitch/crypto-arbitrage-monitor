@@ -448,7 +448,7 @@ elif [ "$TARGET" = "auth_only" ]; then
 elif [ "$TARGET" = "discovery_only" ]; then
   python3 scripts/protected_pages_discovery.py >/tmp/discovery-browser.log 2>&1 &
 elif [ "$TARGET" = "money_storage_auth" ]; then
-  MONEY_STORAGE_AUTH_ONLY=1 python3 "$BRIDGE_SCRIPT" >/tmp/eid-browser.log 2>&1 &
+  python3 scripts/money_storage_session_persistence.py >/tmp/eid-browser.log 2>&1 &
 elif [ "$TARGET" = "money_storage" ] && [ "$INSPECT_CURRENCY_FORM" = "true" ]; then
   MONEY_STORAGE_FORM_INSPECTION=1 python3 "$BRIDGE_SCRIPT" >/tmp/eid-browser.log 2>&1 &
 elif [ "$TARGET" = "sberkassa" ] && [ "$COLLECTION_EVENT_NAME" = "push" ]; then
