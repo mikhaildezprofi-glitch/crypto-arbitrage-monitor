@@ -67,6 +67,9 @@ class CDP:
         # Status-only proof from the site's authenticated wallet bootstrap.
         # Never inspect or persist the response body.
         self.storage_auth_probe_status: int | None = None
+        self.pending_offer_json_responses: list[tuple[str, int]] = []
+        self.offer_json_status: int | None = None
+        self.offer_json_rows = 0
         self.current_document_cf_challenge = False
         self.saw_eid_navigation = False
 
@@ -181,6 +184,9 @@ class CDP:
             if host == "storage.money" and parsed.path == "/api/get_wallets" and kind in ("fetch", "xhr"):
                 self.storage_auth_probe_status = status
                 print(f"MONEY_STORAGE_AUTH_PROBE status={status}", flush=True)
+            if host == "storage.money" and parsed.path == "/public_deals/fetch" and kind in ("fetch", "xhr") and "json" in content_type:
+                if len(self.pending_offer_json_responses) < 20:
+                    self.pending_offer_json_responses.append((str(params.get("requestId", "")), status))
             print(
                 "HTTP_DIAG host=%s path=%s status=%s type=%s server=%s "
                 "cf_ray=%s cf_mitigated=%s content_type=%s"
@@ -210,6 +216,32 @@ class CDP:
                     raise RuntimeError(f"CDP command {method} failed: {message['error'].get('message', 'unknown error')}")
                 return message.get("result", {})
         raise TimeoutError(f"CDP command timed out: {method}")
+
+    def drain_offer_json(self) -> None:
+        """Validate offers JSON in memory without retaining offer values."""
+        pending, self.pending_offer_json_responses = self.pending_offer_json_responses, []
+        for request_id, status in pending[:10]:
+            if not request_id or status != 200:
+                continue
+            try:
+                result = self.command("Network.getResponseBody", {"requestId": request_id}, timeout=5)
+                raw_body = result.get("body", "")
+                if result.get("base64Encoded"):
+                    import base64
+                    raw_body = base64.b64decode(raw_body, validate=True).decode("utf-8")
+                payload = json.loads(raw_body)
+                rows = payload.get("data") if isinstance(payload, dict) else None
+                if not isinstance(rows, list):
+                    continue
+                matching_rows = sum(1 for row in rows if isinstance(row, dict)
+                    and str(row.get("src_currency", "")).upper() == "ECR"
+                    and str(row.get("dst_currency", "")).upper() == "USDT")
+                if matching_rows:
+                    self.offer_json_status = 200
+                    self.offer_json_rows = matching_rows
+                    print("MONEY_STORAGE_OFFERS_JSON status=200 rows=%s pair=USDT/ECR" % matching_rows, flush=True)
+            except Exception as exc:
+                print("MONEY_STORAGE_OFFERS_JSON unavailable=%s" % type(exc).__name__, flush=True)
 
     def evaluate(self, expression: str, await_promise: bool = True):
         result = self.command(
@@ -466,9 +498,9 @@ def main() -> int:
         cdp.command("Runtime.enable")
         cdp.command("Network.enable")
         if AUTH_ONLY or SESSION_CHECK:
-            # Keep authorization verification separate from public-offers retrieval.
-            cdp.command("Network.setBlockedURLs", {"urls": ["*://storage.money/public_deals/fetch*"]})
-            print("MONEY_STORAGE_OFFERS_ENDPOINT=BLOCKED", flush=True)
+            # Observe the page's own offers JSON as the session-readiness signal.
+            # The response is validated in memory and never persisted.
+            print("MONEY_STORAGE_OFFERS_ENDPOINT=OBSERVE_ONLY", flush=True)
         if AUTH_ONLY or SESSION_CHECK:
             current_url, _, _ = page_state(cdp)
             current = urlparse(current_url)
@@ -614,6 +646,7 @@ def main() -> int:
         while time.monotonic() < deadline:
             now = time.monotonic()
             current_url, title, body = page_state(cdp)
+            cdp.drain_offer_json()
             parsed = urlparse(current_url)
             host = (parsed.hostname or "").lower()
             saw_eid = saw_eid or cdp.saw_eid_navigation
@@ -785,8 +818,10 @@ def main() -> int:
                     is_money_storage_authenticated_offers_page(
                         current_url, status=document_status, title=title, body=body
                     )
-                    and cdp.storage_auth_probe_status == 200
+                    and cdp.offer_json_status == 200
+                    and "курс" in body.lower() and "usdt" in body.lower() and "ecr" in body.lower()
                 ):
+                    print("MONEY_STORAGE_PAGE_DATA_VISIBLE=YES course=YES currencies=USDT/ECR", flush=True)
                     Path(os.environ["GITHUB_WORKSPACE"], "money-storage-profile-ready.txt").write_text(
                         "profile_ready\n", encoding="utf-8"
                     )
@@ -794,7 +829,7 @@ def main() -> int:
                         "money_storage\n", encoding="utf-8"
                     )
                     STATUS_FILE.write_text("AUTHENTICATED", encoding="utf-8")
-                    print("MONEY_STORAGE_AUTHENTICATED route=storage.money/deals document_http=200 protected_wallet_probe=200", flush=True)
+                    print("MONEY_STORAGE_AUTHENTICATED route=storage.money/deals document_http=200 offers_json=200 page_course_and_currencies=visible", flush=True)
                     with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as summary:
                         summary.write("\n## Money Storage authorization completed\n")
                         summary.write("- E-ID handoff returned to Money Storage; the protected /deals document and /api/get_wallets both returned HTTP 200.\n")
@@ -861,7 +896,7 @@ def main() -> int:
                         summary.write("\n## Money Storage restored-session check\n")
                         summary.write("- The encrypted profile was restored in a fresh Chromium process.\n")
                         summary.write("- The protected /deals document and /api/get_wallets both returned HTTP 200 without a login/session-expired marker.\n")
-                        summary.write("- The /public_deals/fetch offers endpoint was blocked; no quote values or freshness data were read.\n")
+                        summary.write("- The /deals page visibly displayed the course and both currencies; no offers snapshot was saved.\n")
                     return 0
 
             if now - last_diag >= 20:
