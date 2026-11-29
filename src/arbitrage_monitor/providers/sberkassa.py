@@ -109,6 +109,29 @@ def _offer_rows(payload: Any):
     yield from walk(payload)
 
 
+def _offer_time_rows(payload: Any):
+    """Yield time-bearing offer rows independently of rate fields."""
+    seen: set[int] = set()
+
+    def walk(node: Any):
+        if isinstance(node, dict):
+            identity = id(node)
+            if identity in seen:
+                return
+            seen.add(identity)
+            if "create_time" in node:
+                yield node
+            for value in node.values():
+                if isinstance(value, (dict, list)):
+                    yield from walk(value)
+        elif isinstance(node, list):
+            for value in node:
+                if isinstance(value, (dict, list)):
+                    yield from walk(value)
+
+    yield from walk(payload)
+
+
 
 def extract_erub_rub_offer_records(payload: Any, limit: int = 500) -> list[dict[str, str | None]]:
     """Extract original back_rate/rate/create_time fields, preserving source order."""
@@ -219,9 +242,10 @@ def build_page_selected_offer_quote(
         return (source, target) == direction
 
     matching = [row for row in _offer_rows(payload) if matches(row)]
+    # Freshness is a separate page-level check, not tied to valid rate rows.
     fresh_times = [
         created
-        for row in matching
+        for row in _offer_time_rows(payload)
         if (created := _parse_created_at(row.get("create_time"))) is not None
         and cutoff <= created <= collected_at
     ]
