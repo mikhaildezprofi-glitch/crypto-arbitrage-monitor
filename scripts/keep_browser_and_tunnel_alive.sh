@@ -218,6 +218,10 @@ fi
 echo "STANDALONE_CHROMIUM=$(basename "$(dirname "$CHROMIUM_BIN")")/chrome"
 "$CHROMIUM_BIN" --version
 : "${TARGET:?TARGET must be set}"
+if [ "$TARGET" = "sberkassa_all" ] || [ "$TARGET" = "sberkassa_diagnostic" ]; then
+  echo "SBERKASSA_LEGACY_COLLECTOR_TARGET_DISABLED"
+  exit 1
+fi
 if [ "$TARGET" = "all" ] || [ "$TARGET" = "browser_tabs_only" ] || [ "$TARGET" = "auth_only" ] || [ "$TARGET" = "discovery_only" ]; then
   CHROMIUM_START_URL="https://sberkassa.site/exchange"
   EXTRA_START_URLS=("https://sberkassa.site/deals#tab-3" "https://storage.money/deals#tab-3")
