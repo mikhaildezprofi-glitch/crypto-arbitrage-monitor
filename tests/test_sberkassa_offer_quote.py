@@ -4,6 +4,7 @@ from decimal import Decimal
 
 from arbitrage_monitor.providers.sberkassa import (
     build_erub_rub_offer_quote,
+    build_page_selected_offer_quote,
     extract_erub_rub_offer_records,
 )
 
@@ -77,6 +78,43 @@ class SberkassaOfferQuoteTests(unittest.TestCase):
         quote = build_erub_rub_offer_quote({"offers": rows}, now=NOW)
         self.assertIsNone(quote.rate)
         self.assertEqual(quote.reason, "invalid_back_rate_in_first_20")
+
+    def test_page_direction_rub_to_erub_uses_back_rate(self):
+        rows = [{
+            "from_currency": "RUB",
+            "to_currency": "ERUB",
+            "back_rate": "28.8",
+            "rate": "0.03472222",
+            "create_time": NOW.isoformat(),
+        } for _ in range(20)]
+        quote, field = build_page_selected_offer_quote(
+            {"offers": rows}, from_currency="RUB", to_currency="ERUB", now=NOW
+        )
+        self.assertEqual(field, "back_rate")
+        self.assertTrue(quote.available)
+        self.assertEqual(quote.rate, Decimal("28.8"))
+
+    def test_page_direction_erub_to_rub_uses_rate(self):
+        rows = [{
+            "from_currency": "ERUB",
+            "to_currency": "RUB",
+            "back_rate": "28.8",
+            "rate": "0.03472222",
+            "create_time": NOW.isoformat(),
+        } for _ in range(20)]
+        quote, field = build_page_selected_offer_quote(
+            {"offers": rows}, from_currency="ERUB", to_currency="RUB", now=NOW
+        )
+        self.assertEqual(field, "rate")
+        self.assertTrue(quote.available)
+        self.assertEqual(quote.rate, Decimal("0.03472222"))
+
+    def test_page_selected_quote_rejects_unsupported_direction(self):
+        quote, field = build_page_selected_offer_quote(
+            {"offers": []}, from_currency="RUB", to_currency="USDT", now=NOW
+        )
+        self.assertFalse(quote.available)
+        self.assertEqual(field, "")
 
     def test_extracts_original_rate_fields_and_creation_time_from_api_offer_rows(self):
         payload = {
