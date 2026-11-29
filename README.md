@@ -38,9 +38,9 @@ Starting capital is a runtime setting and has not been fixed at 1000 USDT. All f
 ### Sberkassa: ERUB -> RUB
 
 - Use only `/deals#tab-3`, tab «Всем предлагают».
-- Do not change the currency filter on the page. Read the pair already selected there; accept either `ERUB → RUB` or `RUB → ERUB`. Other currency pairs are not eligible.
-- Use only `back_rate` and ignore `rate` completely. The quote is the arithmetic mean of the selected `back_rate` values.
-- Average the first 20 eligible ERUB/RUB offers in source order, regardless of their creation times, or all if fewer. The quote is the arithmetic mean of `back_rate` for those offers. Any missing, non-numeric, non-finite, zero, or negative selected `back_rate`, or an empty list, invalidates the quote.
+- Do not change the currency filter on the page. Capture only page-originated `/public_deals/fetch` responses and retain both `ERUB → RUB` and `RUB → ERUB` batches with the actual `from`/`to` values. Do not block the reverse request, switch currencies, or synthesize another request.
+- Preserve the original `back_rate`, `rate`, and `create_time` fields. Never invert `back_rate` or relabel a reverse-direction batch.
+- Only an actual `ERUB → RUB` batch can produce the ERUB/RUB quote. Average the first 20 `back_rate` values in source order, regardless of their creation times, or all if fewer. `rate` is retained as source data but is not used in the average. Any missing, non-numeric, non-finite, zero, or negative selected `back_rate`, or an empty eligible list, invalidates the quote.
 - Freshness is independent from rate selection: at least one eligible ERUB/RUB offer must have a valid `create_time` within the 15 minutes before collection (900 seconds). Future or invalid timestamps do not prove freshness. Older offers remain in the first-20 average regardless of their creation times.
 - Ignore fees, amounts, reserves, limits, volumes, liquidity, and partial execution.
 
