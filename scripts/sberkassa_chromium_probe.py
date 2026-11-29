@@ -28,18 +28,25 @@ def page_targets() -> list[dict]:
     return [item for item in targets if item.get("type") == "page" and item.get("webSocketDebuggerUrl")]
 
 
-def extract_first_twenty(payload: object) -> list[dict[str, str]]:
-    """Extract only back_rate and create_time, preserving API order."""
-    records: list[dict[str, str]] = []
+def extract_first_twenty(payload: object) -> list[dict[str, str | None]]:
+    """Extract only the first 20 offer rows' back_rate/create_time fields."""
+    records: list[dict[str, str | None]] = []
+    def scalar(value: object) -> str | None:
+        if isinstance(value, bool) or value is None:
+            return None
+        if isinstance(value, (str, int, float)):
+            return str(value)[:64]
+        return None
+
     def walk(node: object, depth: int = 0) -> None:
         if depth > 12 or len(records) >= MAX_OFFERS:
             return
         if isinstance(node, dict):
-            if "back_rate" in node and "create_time" in node:
-                rate, created = node.get("back_rate"), node.get("create_time")
-                if (isinstance(rate, (str, int, float)) and not isinstance(rate, bool)
-                    and isinstance(created, (str, int, float)) and not isinstance(created, bool)):
-                    records.append({"back_rate": str(rate)[:64], "create_time": str(created)[:64]})
+            if "back_rate" in node:
+                records.append({
+                    "back_rate": scalar(node.get("back_rate")),
+                    "create_time": scalar(node.get("create_time")),
+                })
                 return
             for value in node.values():
                 if isinstance(value, (dict, list)):
