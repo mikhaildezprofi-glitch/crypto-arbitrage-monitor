@@ -65,19 +65,34 @@ class SberkassaOfferQuoteTests(unittest.TestCase):
         self.assertEqual(quote.rate, Decimal("25"))
         self.assertEqual(quote.matching_offer_count, 20)
 
-    def test_fewer_than_twenty_matching_offers_average_all_available(self):
+    def test_fewer_than_twenty_valid_rates_fails(self):
         rows = [offer("25", NOW.isoformat()) for _ in range(19)]
+        quote = build_erub_rub_offer_quote({"offers": rows}, now=NOW)
+        self.assertFalse(quote.available)
+        self.assertIsNone(quote.rate)
+        self.assertEqual(quote.selected_offer_count, 19)
+        self.assertEqual(quote.reason, "fewer_than_20_valid_back_rates")
+
+    def test_invalid_rates_are_skipped_until_twenty_valid_values_are_found(self):
+        rows = [
+            offer("NaN", "not-a-date"),
+            offer(None, None),
+            *[offer(str(index + 1), "not-a-date") for index in range(20)],
+        ]
+        rows[-1]["create_time"] = (NOW - timedelta(minutes=14)).isoformat()
+        quote = build_erub_rub_offer_quote({"offers": rows}, now=NOW)
+        self.assertTrue(quote.available)
+        self.assertEqual(quote.selected_offer_count, 20)
+        self.assertEqual(quote.rate, sum(Decimal(index) for index in range(1, 21)) / Decimal(20))
+        self.assertTrue(quote.fresh)
+
+    def test_malformed_and_stale_create_times_do_not_block_one_fresh_time(self):
+        rows = [offer("25", "not-a-date") for _ in range(20)]
+        rows[5]["create_time"] = (NOW - timedelta(minutes=16)).isoformat()
+        rows[19]["create_time"] = (NOW - timedelta(minutes=15)).isoformat()
         quote = build_erub_rub_offer_quote({"offers": rows}, now=NOW)
         self.assertTrue(quote.available)
         self.assertEqual(quote.rate, Decimal("25"))
-        self.assertEqual(quote.selected_offer_count, 19)
-
-    def test_invalid_back_rate_in_first_twenty_blocks_quote(self):
-        rows = [offer("25", NOW.isoformat()) for _ in range(20)]
-        rows[7]["back_rate"] = "NaN"
-        quote = build_erub_rub_offer_quote({"offers": rows}, now=NOW)
-        self.assertIsNone(quote.rate)
-        self.assertEqual(quote.reason, "invalid_back_rate_in_first_20")
 
     def test_page_direction_rub_to_erub_uses_back_rate(self):
         rows = [{
