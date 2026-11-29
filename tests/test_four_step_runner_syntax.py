@@ -71,8 +71,8 @@ class FourStepRunnerSyntaxTests(unittest.TestCase):
         self.assertIn('if state.get("bodyLength", 0) < 40:', probe)
         self.assertIn('if not state.get("moneyCurrencyFormReady"):', probe)
         bridge = (root / "scripts" / "money_storage_chromium_bridge.py").read_text(encoding="utf-8")
-        self.assertIn('resolveKey(from, fromControl, "ECR")', bridge)
-        self.assertIn('resolveKey(to, toControl, "USDT")', bridge)
+        self.assertIn('resolveKey(from, fromControl, "USDT")', bridge)
+        self.assertIn('resolveKey(to, toControl, "ECR")', bridge)
         self.assertIn('display=USDT-ECR', bridge)
 
 
