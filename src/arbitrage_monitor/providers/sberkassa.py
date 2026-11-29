@@ -183,6 +183,64 @@ def build_erub_rub_offer_quote(
     return SberkassaOfferQuote(average, True, freshest, len(matching), len(selected))
 
 
+def build_page_selected_offer_quote(
+    payload: Any,
+    *,
+    from_currency: str,
+    to_currency: str,
+    now: datetime | None = None,
+) -> tuple[SberkassaOfferQuote, str]:
+    """Average the source field selected by the page's actual currency direction."""
+    direction = (str(from_currency).upper(), str(to_currency).upper())
+    rate_fields = {
+        ("RUB", "ERUB"): "back_rate",
+        ("ERUB", "RUB"): "rate",
+    }
+    rate_field = rate_fields.get(direction)
+    if rate_field is None:
+        return (
+            SberkassaOfferQuote(None, False, None, 0, 0, "unsupported_page_currency_direction"),
+            "",
+        )
+
+    collected_at = now or datetime.now(timezone.utc)
+    if collected_at.tzinfo is None:
+        collected_at = collected_at.replace(tzinfo=timezone.utc)
+    collected_at = collected_at.astimezone(timezone.utc)
+    cutoff = collected_at - FRESHNESS_WINDOW
+
+    def matches(row: dict[str, Any]) -> bool:
+        source = next((_currency_code(row.get(key)) for key in FROM_KEYS if _currency_code(row.get(key))), None)
+        target = next((_currency_code(row.get(key)) for key in TO_KEYS if _currency_code(row.get(key))), None)
+        return (source, target) == direction
+
+    matching = [row for row in _offer_rows(payload) if matches(row)]
+    fresh_times = [
+        created
+        for row in matching
+        if (created := _parse_created_at(row.get("create_time"))) is not None
+        and cutoff <= created <= collected_at
+    ]
+    freshest = max(fresh_times) if fresh_times else None
+    selected = matching[:MAX_OFFERS]
+    if not selected:
+        return SberkassaOfferQuote(None, False, freshest, 0, 0, "no_matching_page_direction_offers"), rate_field
+
+    rates = [_parse_rate(row.get(rate_field)) for row in selected]
+    if any(rate is None for rate in rates):
+        return (
+            SberkassaOfferQuote(None, freshest is not None, freshest, len(matching), len(selected), f"invalid_{rate_field}_in_first_20"),
+            rate_field,
+        )
+    average = sum((rate for rate in rates if rate is not None), Decimal("0")) / Decimal(len(rates))
+    if freshest is None:
+        return (
+            SberkassaOfferQuote(average, False, None, len(matching), len(selected), "no_offer_created_within_15_minutes"),
+            rate_field,
+        )
+    return SberkassaOfferQuote(average, True, freshest, len(matching), len(selected)), rate_field
+
+
 class SberkassaSnapshotQuoteProvider:
     """Read sanitized ERUB -> RUB offers captured from the exact public-deals query."""
 
@@ -221,35 +279,27 @@ class SberkassaSnapshotQuoteProvider:
         page = artifact.get("pages", {}).get("deals_everyone_offers", {})
         if page.get("url_path") != "/deals#tab-3":
             raise RuntimeError("Sberkassa snapshot is not from the Everyone Offers deals tab.")
+        request = page.get("offer_request", {})
+        records = page.get("offer_records")
         batches = page.get("offer_batches")
-        if isinstance(batches, list):
-            erub_rub_batches = [
-                batch for batch in batches
-                if isinstance(batch, dict)
-                and isinstance(batch.get("request"), dict)
-                and batch["request"].get("path") == "/public_deals/fetch"
-                and (batch["request"].get("from"), batch["request"].get("to")) == ("ERUB", "RUB")
-                and batch["request"].get("status") == 200
-                and isinstance(batch.get("records"), list)
-                and batch.get("records")
-            ]
-            if not erub_rub_batches:
-                raise RuntimeError("Sberkassa snapshot has no page-originated ERUB -> RUB offers; reverse-direction records are retained but are not converted.")
-            selected_batch = erub_rub_batches[-1]
-            request = selected_batch["request"]
-            records = selected_batch["records"]
-        else:
-            # Backward compatibility for snapshots created before directional batches.
-            request = page.get("offer_request", {})
-            records = page.get("offer_records")
-            if (
-                request.get("path") != "/public_deals/fetch"
-                or (request.get("from"), request.get("to")) != ("ERUB", "RUB")
-                or request.get("status") != 200
-            ):
-                raise RuntimeError("Sberkassa snapshot has no page-originated ERUB -> RUB request.")
+        if isinstance(batches, list) and batches:
+            # The collector stores only the most recently observed page request.
+            selected_batch = batches[-1]
+            if not isinstance(selected_batch, dict):
+                raise RuntimeError("Sberkassa snapshot contains a malformed page-request batch.")
+            request = selected_batch.get("request", {})
+            records = selected_batch.get("records")
+        direction = (request.get("from"), request.get("to"))
+        rate_fields = {("RUB", "ERUB"): "back_rate", ("ERUB", "RUB"): "rate"}
+        rate_field = rate_fields.get(direction)
+        if (
+            request.get("path") != "/public_deals/fetch"
+            or request.get("status") != 200
+            or rate_field is None
+        ):
+            raise RuntimeError("Sberkassa snapshot has no supported page-originated RUB/ERUB request.")
         if not isinstance(records, list) or not records:
-            raise RuntimeError("Sberkassa snapshot contains no ERUB -> RUB offer records.")
+            raise RuntimeError("Sberkassa snapshot contains no offers for the page-selected direction.")
 
         normalized = []
         for row in records:
@@ -259,11 +309,17 @@ class SberkassaSnapshotQuoteProvider:
                 "from_currency": request["from"],
                 "to_currency": request["to"],
                 "back_rate": row.get("back_rate"),
+                "rate": row.get("rate"),
                 "create_time": row.get("create_time"),
             })
-        result = build_erub_rub_offer_quote({"offers": normalized}, now=captured_at)
+        result, selected_rate_field = build_page_selected_offer_quote(
+            {"offers": normalized},
+            from_currency=request["from"],
+            to_currency=request["to"],
+            now=captured_at,
+        )
         if not result.available or result.rate is None:
-            raise RuntimeError(result.reason or "Sberkassa ERUB -> RUB quote is unavailable.")
+            raise RuntimeError(result.reason or f"Sberkassa {rate_field} quote is unavailable.")
         return Quote(
             source="Sberkassa",
             pair="ERUB/RUB",
