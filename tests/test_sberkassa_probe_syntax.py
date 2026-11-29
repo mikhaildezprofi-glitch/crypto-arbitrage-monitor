@@ -54,6 +54,45 @@ class SberkassaProbeTests(unittest.TestCase):
             with self.subTest(marker=marker):
                 self.assertNotIn(marker, self.source)
 
+    def test_extractor_ignores_wrapper_rate_and_recurses_to_offer_records(self):
+        tree = ast.parse(self.source)
+        function = next(
+            node for node in tree.body
+            if isinstance(node, ast.FunctionDef) and node.name == "extract_offer_candidates"
+        )
+        module = ast.Module(body=[function], type_ignores=[])
+        namespace = {"MAX_SCAN_RECORDS": 500}
+        exec(compile(module, str(self.script_path), "exec"), namespace)
+        payload = {
+            "rate": "metadata-only",
+            "meta": {"rate": "also-not-an-offer"},
+            "offers": [
+                {"rate": "must-not-be-used", "back_rate": str(index),
+                 "create_time": f"2026-11-30T10:{index:02d}:00Z"}
+                for index in range(1, 24)
+            ],
+        }
+        records = namespace["extract_offer_candidates"](payload)
+        self.assertEqual(len(records), 23)
+        self.assertEqual(records[0]["back_rate"], "1")
+        self.assertEqual(records[-1]["back_rate"], "23")
+        self.assertTrue(all(set(row) == {"back_rate", "create_time"} for row in records))
+
+    def test_extractor_collects_create_time_leaf_without_using_rate(self):
+        tree = ast.parse(self.source)
+        function = next(
+            node for node in tree.body
+            if isinstance(node, ast.FunctionDef) and node.name == "extract_offer_candidates"
+        )
+        module = ast.Module(body=[function], type_ignores=[])
+        namespace = {"MAX_SCAN_RECORDS": 500}
+        exec(compile(module, str(self.script_path), "exec"), namespace)
+        payload = {
+            "meta": {"rate": "not-an-offer", "nested": {"create_time": "2026-11-30T10:00:00Z"}}
+        }
+        records = namespace["extract_offer_candidates"](payload)
+        self.assertEqual(records, [{"back_rate": None, "create_time": "2026-11-30T10:00:00Z"}])
+
     def test_extractor_keeps_candidates_after_invalid_values(self):
         tree = ast.parse(self.source)
         function = next(
