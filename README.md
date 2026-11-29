@@ -38,10 +38,11 @@ Starting capital is a runtime setting and has not been fixed at 1000 USDT. All f
 ### Sberkassa: ERUB -> RUB
 
 - Open only `/deals#tab-3`, tab «Всем предлагают».
-- Do not set, change, or validate the currency pair selected in the page filter. Collect the cards exactly as the page displays them, regardless of the filter pair.
-- Do not reorder card currencies or reject a card based on its displayed direction. Use the card's `back_rate` field as provided and ignore `rate` completely.
-- Average the first 20 cards in source order, or all cards if fewer. Any missing, non-numeric, non-finite, zero, or negative selected `back_rate`, or an empty list, invalidates the quote.
-- Freshness is independent from rate selection: at least one card must have a valid `create_time` within the 15 minutes before collection (900 seconds). Future or invalid timestamps do not prove freshness. Older cards remain in the first-20 average regardless of their creation times.
+- Do not set or change the page currency filter. Its selected pair does not determine which cards are eligible.
+- Include only cards whose own currency fields identify ERUB/RUB or RUB/ERUB. Exclude all other currency pairs and cards whose pair cannot be identified.
+- Do not reorder card currencies or invert any rate. Use each eligible card's `back_rate` field as provided and ignore `rate` completely.
+- Average the first 20 eligible cards in source order, or all eligible cards if fewer. Any missing, non-numeric, non-finite, zero, or negative selected `back_rate`, or an empty eligible list, invalidates the quote.
+- Freshness is independent from rate selection: at least one eligible card must have a valid `create_time` within the 15 minutes before collection (900 seconds). Future or invalid timestamps do not prove freshness. Older eligible cards remain in the first-20 average regardless of their creation times.
 - Ignore fees, amounts, reserves, limits, volumes, liquidity, and partial execution.
 
 ### Sberkassa: RUB -> USDT
