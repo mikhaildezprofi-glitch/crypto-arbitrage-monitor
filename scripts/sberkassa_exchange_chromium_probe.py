@@ -376,6 +376,7 @@ def main() -> int:
             return 1
 
         Path("session-authenticated.txt").write_text("sberkassa\n", encoding="utf-8")
+        Path("sberkassa-profile-ready.txt").write_text("profile_ready\n", encoding="utf-8")
         STATUS_FILE.write_text("SBERKASSA_EXCHANGE_SESSION_AUTHENTICATED", encoding="utf-8")
         print("SBERKASSA_EXCHANGE_SESSION=AUTHENTICATED", flush=True)
 
