@@ -96,7 +96,7 @@ class SberkassaProbeSyntaxTests(unittest.TestCase):
         project_root = Path(__file__).resolve().parents[1]
         readme = (project_root / "README.md").read_text(encoding="utf-8")
         self.assertIn("retain both `ERUB → RUB` and `RUB → ERUB` batches with the actual", readme)
-        self.assertIn("only the `ERUB → RUB` batch can produce the ERUB/RUB quote", readme)
+        self.assertIn("Only an actual `ERUB → RUB` batch can produce the ERUB/RUB quote", readme)
         self.assertIn("save that raw batch as captured page data but do not publish an ERUB/RUB quote", readme)
         self.assertIn("15 minutes before collection", readme)
         self.assertIn("regardless of their creation times", readme)
