@@ -121,7 +121,11 @@ class SberkassaProbeSyntaxTests(unittest.TestCase):
         runner = (project_root / "scripts" / "keep_browser_and_tunnel_alive.sh").read_text(encoding="utf-8")
         self.assertIn("- sberkassa_diagnostic", workflow)
         self.assertIn("sberkassa-page-discovery.json", workflow)
-        self.assertIn('BRIDGE_SCRIPT="scripts/sberkassa_page_discovery.py"', runner)
+        self.assertIn('BRIDGE_SCRIPT="scripts/sberkassa_diagnostic_runner.sh"', runner)
+        diagnostic_runner = (project_root / "scripts" / "sberkassa_diagnostic_runner.sh").read_text(encoding="utf-8")
+        self.assertIn("scripts/sberkassa_exchange_chromium_probe.py", diagnostic_runner)
+        self.assertIn("SBERKASSA_EXCHANGE_SESSION_AUTHENTICATED", diagnostic_runner)
+        self.assertIn("scripts/sberkassa_page_discovery.py", diagnostic_runner)
         self.assertIn("SBERKASSA_DIAGNOSTIC_COMPLETE=YES", runner)
 
     def test_sberkassa_uses_the_agreed_independent_freshness_and_average_rules(self):
