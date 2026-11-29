@@ -51,7 +51,8 @@ class SberkassaAuthOnlyTests(unittest.TestCase):
         self.assertIn("sberkassa_auth", workflow)
         self.assertIn("scripts/sberkassa_auth_only.py", browser)
         self.assertIn("CHROMIUM_PROFILE_SAVE_GUARD=SBERKASSA_AUTHENTICATED", workflow)
-        self.assertNotIn("sberkassa_chromium_probe.py", browser)
+        self.assertIn("SBERKASSA_LEGACY_COLLECTOR_TARGET_DISABLED", browser)
+        self.assertFalse((self.project_root / "scripts" / "sberkassa_chromium_probe.py").exists())
         self.assertNotIn("sberkassa-current-inspection.json", workflow)
 
     def test_profile_is_promoted_only_after_eid_return_or_restored_route(self):
