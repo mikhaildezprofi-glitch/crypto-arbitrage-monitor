@@ -40,7 +40,7 @@ class MoneyStorageBridgeFallbackTests(unittest.TestCase):
         self.assertIn('parsed.path == "/public_deals/fetch"', source)
         self.assertIn('def drain_offer_json(self)', source)
         self.assertIn('cdp.offer_json_status == 200', source)
-        self.assertIn('"курс" in body.lower() and "usdt" in body.lower() and "ecr" in body.lower()', source)
+        self.assertIn('"курс:" in body.lower() and "usdt" in body.lower() and "ecr" in body.lower()', source)
         self.assertIn('MONEY_STORAGE_OFFERS_ENDPOINT=OBSERVE_ONLY', source)
         self.assertNotIn('Network.setBlockedURLs', source)
         self.assertIn('Path(os.environ["GITHUB_WORKSPACE"], "session-authenticated.txt")', source)
