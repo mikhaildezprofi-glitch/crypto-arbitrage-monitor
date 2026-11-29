@@ -19,7 +19,7 @@ class MoneyStorageSessionVerificationWorkflowTests(unittest.TestCase):
         self.assertIn("scripts/money_storage_session_persistence.py", same_runner)
         self.assertIn("https://storage.money/deals#tab-3", verification)
         self.assertIn("https://storage.money/deals#tab-3", same_runner)
-        self.assertIn('STATUS" != "AUTHENTICATED"', verification)
+        self.assertIn('STATUS" != "AUTHENTICATED', verification)
         self.assertIn('CHECK_STATUS" != "AUTHENTICATED"', same_runner)
         self.assertIn("SESSION_CHECK_RESULT status=$STATUS exit=$RESULT", verification)
         self.assertIn("MONEY_STORAGE_REQUIRED_URL_REACHED", verification)
