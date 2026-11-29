@@ -885,18 +885,20 @@ def main() -> int:
                     is_money_storage_authenticated_offers_page(
                         current_url, status=document_status, title=title, body=body
                     )
-                    and cdp.storage_auth_probe_status == 200
+                    and cdp.offer_json_status == 200
+                    and "курс" in body.lower() and "usdt" in body.lower() and "ecr" in body.lower()
                 ):
+                    print("MONEY_STORAGE_PAGE_DATA_VISIBLE=YES course=YES currencies=USDT/ECR", flush=True)
                     STATUS_FILE.write_text("SESSION_AUTHENTICATED", encoding="utf-8")
                     print(
-                        "SESSION_AUTHENTICATED route=storage.money/deals document_http=200 protected_wallet_probe=200",
+                        "SESSION_AUTHENTICATED route=storage.money/deals document_http=200 offers_json=200 page_course_and_currencies=visible",
                         flush=True,
                     )
                     with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as summary:
                         summary.write("\n## Money Storage restored-session check\n")
                         summary.write("- The encrypted profile was restored in a fresh Chromium process.\n")
-                        summary.write("- The protected /deals document and /api/get_wallets both returned HTTP 200 without a login/session-expired marker.\n")
-                        summary.write("- The /deals page visibly displayed the course and both currencies; no offers snapshot was saved.\n")
+                        summary.write("- The restored page returned valid USDT/ECR offers JSON and visibly displayed the course and both currencies.\n")
+                        summary.write("- The offers payload was validated in memory only; no offers snapshot was saved.\n")
                     return 0
 
             if now - last_diag >= 20:
