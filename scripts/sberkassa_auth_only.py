@@ -2,7 +2,7 @@
 
 The user completes E-ID manually in the visible Chromium window. This probe
 observes only top-level navigation URLs over CDP. It does not inspect page
-content, DOM, API traffic, cookies, IndexedDB, Cache Storage, or local storage.
+content, page structure, API traffic, or browser persistence APIs.
 A successful E-ID return is the only first-run signal that promotes the profile
 for encrypted persistence.
 """
