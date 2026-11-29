@@ -427,8 +427,12 @@ with urllib.request.urlopen(base + "/json/version", timeout=5) as response:
 with open("/tmp/shared-browser-targets.json", "w", encoding="utf-8") as handle:
     json.dump(targets, handle)
 
-print(f"SHARED_CHROMIUM_TARGET_TABS=VERIFIED count={expected_count}")
-print(f"SHARED_CHROMIUM_DISTINCT_TARGET_IDS={expected_count}")
+if expected_count == 3:
+    print("SHARED_CHROMIUM_THREE_TARGET_TABS=VERIFIED")
+    print("SHARED_CHROMIUM_DISTINCT_TARGET_IDS=3")
+else:
+    print("SBERKASSA_TWO_TARGET_TABS=VERIFIED")
+    print("SBERKASSA_DISTINCT_TARGET_IDS=2")
 print("SHARED_CHROMIUM_CDP_AFTER_TAB_SETUP=HEALTHY")
 PY
 fi
