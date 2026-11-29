@@ -151,9 +151,7 @@ def extract_erub_rub_offer_records(payload: Any, limit: int = 500) -> list[dict[
             if any(key in node for key in ("rate", "back_rate", "create_time")):
                 back_rate = node.get("back_rate")
                 create_time = node.get("create_time")
-                rate = node.get("rate")
                 records.append({
-                    "rate": str(rate)[:64] if rate is not None else None,
                     "back_rate": str(back_rate)[:64] if back_rate is not None else None,
                     "create_time": str(create_time)[:64] if create_time is not None else None,
                 })
