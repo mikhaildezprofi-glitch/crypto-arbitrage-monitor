@@ -203,7 +203,7 @@ def write_artifact(request: dict, records: list[dict[str, str]]) -> tuple[Decima
             "url_path": "/deals#tab-3", "offer_request": request,
             "offer_records": records, "offer_batches": [batch],
             "quote_validation": {
-                "rate_field": "back_rate", "averaged_offer_count": MAX_OFFERS,
+                "available": True, "rate_field": "back_rate", "averaged_offer_count": MAX_OFFERS,
                 "average_back_rate": str(quote.rate), "fresh": quote.fresh,
                 "freshest_create_time_utc": quote.fresh_offer_created_at.isoformat()
                     if quote.fresh_offer_created_at else None,
