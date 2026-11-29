@@ -255,9 +255,9 @@ def main() -> int:
                 rate, fresh, freshest = write_artifact(request, records)
                 age = (datetime.now(timezone.utc) - freshest).total_seconds() if freshest else None
                 print("SBERKASSA_SESSION_AUTHENTICATED=YES", flush=True)
-                print("SBERKASSA_PAGE_OFFERS candidates=%s from=RUB to=ERUB status=200" % len(records)", flush=True)
+                print("SBERKASSA_PAGE_OFFERS candidates=%s from=RUB to=ERUB status=200" % len(records), flush=True)
                 print("SBERKASSA_BACK_RATE_AVERAGE=" + str(rate), flush=True)
-                print("SBERKASSA_CREATE_TIME_SCAN_COUNT=%s" % len(records)", flush=True)
+                print("SBERKASSA_CREATE_TIME_SCAN_COUNT=%s" % len(records), flush=True)
                 print("SBERKASSA_FRESHNESS=" + ("FRESH" if fresh else "STALE"), flush=True)
                 if age is not None:
                     print("SBERKASSA_FRESHEST_CREATE_TIME_AGE_SECONDS=%.1f" % age, flush=True)
