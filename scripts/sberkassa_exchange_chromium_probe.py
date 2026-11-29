@@ -117,10 +117,11 @@ def safe_fields(payload: object, limit: int = 160) -> list[dict[str, str]]:
 
 
 class Probe:
-    def __init__(self, ws_url: str):
+    def __init__(self, ws_url: str, target_id: str):
         self.ws = websocket.create_connection(
             ws_url, timeout=2, suppress_origin=True, enable_multithread=True
         )
+        self.target_id = str(target_id)
         self.next_id = 0
         self.pending: list[tuple[str, str, int]] = []
         self.pending_scripts: list[tuple[str, str]] = []
@@ -130,7 +131,75 @@ class Probe:
         self.page_loaded_at_utc = None
 
     def close(self) -> None:
-        self.ws.close()
+        try:
+            self.ws.close()
+        except websocket.WebSocketException:
+            pass
+
+    def _command_once(self, method: str, params: dict | None = None, timeout: float = 8) -> dict:
+        self.next_id += 1
+        command_id = self.next_id
+        self.ws.send(json.dumps({"id": command_id, "method": method, "params": params or {}}))
+        deadline = time.monotonic() + timeout
+        while time.monotonic() < deadline:
+            try:
+                message = json.loads(self.ws.recv())
+            except websocket.WebSocketTimeoutException:
+                continue
+            if "method" in message:
+                self.event(message)
+            if message.get("id") == command_id:
+                if "error" in message:
+                    raise RuntimeError("CDP command failed: " + method)
+                return message.get("result", {})
+        raise TimeoutError("CDP command timed out: " + method)
+
+    def _reconnect(self) -> None:
+        try:
+            self.ws.close()
+        except websocket.WebSocketException:
+            pass
+        deadline = time.monotonic() + 120
+        last_error = "target_not_available"
+        while time.monotonic() < deadline:
+            try:
+                target = next(
+                    (item for item in page_targets() if str(item.get("id")) == self.target_id),
+                    None,
+                )
+                if target is None:
+                    raise RuntimeError("same Chromium tab is not listed")
+                self.ws = websocket.create_connection(
+                    target["webSocketDebuggerUrl"], timeout=2,
+                    suppress_origin=True, enable_multithread=True,
+                )
+                self._command_once("Page.enable", timeout=5)
+                self._command_once("Runtime.enable", timeout=5)
+                self._command_once("Network.enable", timeout=5)
+                self._command_once("Network.setCacheDisabled", {"cacheDisabled": True}, timeout=5)
+                self._command_once(
+                    "Fetch.enable",
+                    {"patterns": [{"urlPattern": "https://sberkassa.site/*", "requestStage": "Request"}]},
+                    timeout=5,
+                )
+                print("CDP_RECONNECTED same_target_id=" + self.target_id, flush=True)
+                return
+            except Exception as exc:
+                last_error = type(exc).__name__
+                try:
+                    self.ws.close()
+                except Exception:
+                    pass
+                time.sleep(1)
+        raise RuntimeError("Could not reconnect to the same Chromium tab: " + last_error)
+
+    def command(self, method: str, params: dict | None = None, timeout: float = 8) -> dict:
+        try:
+            return self._command_once(method, params, timeout)
+        except websocket.WebSocketConnectionClosedException:
+            print("CDP_CONNECTION_CLOSED reconnecting=YES", flush=True)
+            self._reconnect()
+            return self._command_once(method, params, timeout)
 
     def event(self, message: dict) -> None:
         method = message.get("method", "")
@@ -194,24 +263,6 @@ class Probe:
                 self.pending.append((params.get("requestId", ""), parsed.path, status))
             elif resource_type == "Script" and parsed.path.startswith("/js/") and status == 200:
                 self.pending_scripts.append((params.get("requestId", ""), parsed.path))
-
-    def command(self, method: str, params: dict | None = None, timeout: float = 8) -> dict:
-        self.next_id += 1
-        command_id = self.next_id
-        self.ws.send(json.dumps({"id": command_id, "method": method, "params": params or {}}))
-        deadline = time.monotonic() + timeout
-        while time.monotonic() < deadline:
-            try:
-                message = json.loads(self.ws.recv())
-            except websocket.WebSocketTimeoutException:
-                continue
-            if "method" in message:
-                self.event(message)
-            if message.get("id") == command_id:
-                if "error" in message:
-                    raise RuntimeError("CDP command failed: " + method)
-                return message.get("result", {})
-        raise TimeoutError("CDP command timed out: " + method)
 
     def drain_bodies(self) -> None:
         pending, self.pending = self.pending, []
@@ -311,7 +362,7 @@ def main() -> int:
             {"expected_page": "/exchange"},
         )
         raise RuntimeError("No Chromium page target")
-    probe = Probe(target["webSocketDebuggerUrl"])
+    probe = Probe(target["webSocketDebuggerUrl"], str(target.get("id", "")))
     try:
         probe.command("Page.enable")
         probe.command("Runtime.enable")
