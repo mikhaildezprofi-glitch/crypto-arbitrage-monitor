@@ -22,6 +22,11 @@ class SberkassaProbeTests(unittest.TestCase):
         self.assertIn("build_page_selected_offer_quote", self.source)
         self.assertIn("SBERKASSA_CAPTURE_COMPLETE", self.source)
 
+    def test_authentication_status_is_written_on_eid_callback_before_offer_capture(self):
+        self.assertIn('if eid_provider_seen and host == "sberkassa.site" and not session_authenticated:', self.source)
+        self.assertIn('STATUS_FILE.write_text("SBERKASSA_SESSION_AUTHENTICATED", encoding="utf-8")', self.source)
+        self.assertIn('print("SBERKASSA_SESSION_AUTHENTICATED=YES", flush=True)', self.source)
+
     def test_probe_contains_no_page_or_storage_diagnostics(self):
         forbidden = (
             "document.body",
