@@ -63,6 +63,8 @@ class FourStepRunnerSyntaxTests(unittest.TestCase):
         self.assertIn('key == ("storage.money", "/deals")', probe)
         self.assertIn('not state.get("moneyCurrencyFormReady")', probe)
         self.assertIn('return "AUTHENTICATION_UNCONFIRMED"', probe)
+        self.assertIn('if state.get("bodyLength", 0) < 40:', probe)
+        self.assertIn('if not state.get("moneyCurrencyFormReady"):', probe)
 
 
     def test_exchange_rate_reader_supports_live_input_value(self):
@@ -73,6 +75,8 @@ class FourStepRunnerSyntaxTests(unittest.TestCase):
         self.assertIn("displayed_rate_source", probe)
         self.assertIn("is_numeric_rate(rate_text)", probe)
         self.assertIn("final_rate_text", probe)
+        self.assertIn("rates[to.currency_id][from.currency_id]", probe)
+        self.assertIn("rate_numeric_text", probe)
 
 
     def test_authenticated_profile_cache_uses_attempt_unique_key_and_auth_marker(self):
