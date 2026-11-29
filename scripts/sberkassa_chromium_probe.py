@@ -114,8 +114,11 @@ class CDP:
         elif method == "Network.requestWillBeSent":
             request = params.get("request", {})
             parsed = urlparse(request.get("url", ""))
+            page_url = urlparse(self.current_url)
             if (parsed.hostname != "sberkassa.site" or parsed.path != "/public_deals/fetch"
-                or str(request.get("method", "GET")).upper() != "GET"):
+                or str(request.get("method", "GET")).upper() != "GET"
+                or page_url.hostname != "sberkassa.site"
+                or page_url.path.rstrip("/") != "/deals"):
                 return
             query = parse_qs(parsed.query, keep_blank_values=True)
             direction = (query.get("from", [""])[0].upper(), query.get("to", [""])[0].upper())
