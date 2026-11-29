@@ -414,7 +414,8 @@ def main() -> int:
             const direct = optionCurrencyId(option);
             const walletId = String(option.value || '');
             try {
-              const wallet = window.walletsStore?.getWallet?.(walletId);
+              const store = typeof walletsStore !== 'undefined' ? walletsStore : window.walletsStore;
+              const wallet = store?.getWallet?.(walletId);
               if (wallet && wallet.currency_id !== undefined && wallet.currency_id !== null) {
                 return String(wallet.currency_id);
               }
