@@ -119,6 +119,26 @@ def extract_offer_schema_samples(payload: object, limit: int = 30) -> list[dict[
 
 
 
+
+def page_offer_batch_ready(capture: dict) -> bool:
+    """Return true only for a valid page-originated deals API batch."""
+    batches = capture.get("offer_batches", [])
+    if not isinstance(batches, list) or not batches:
+        return False
+    batch = batches[-1]
+    if not isinstance(batch, dict):
+        return False
+    request = batch.get("request", {})
+    records = batch.get("records", [])
+    direction = (request.get("from"), request.get("to")) if isinstance(request, dict) else (None, None)
+    return (
+        request.get("path") == "/public_deals/fetch"
+        and request.get("status") == 200
+        and direction in (("RUB", "ERUB"), ("ERUB", "RUB"))
+        and isinstance(records, list)
+        and bool(records)
+    )
+
 def safe_location(value: str) -> str:
     parsed = urlparse(value)
     suffix = f"#{parsed.fragment}" if parsed.fragment else ""
@@ -625,9 +645,8 @@ def main() -> int:
                 and auth_url.fragment == "tab-3"
             )
             deals_body = str(auth_state.get("body", "")).lower()
-            deals_json_seen = cdp.capture["deals_everyone_offers"]["json_response_count"] > 0
-            deals_visible = "курс:" in deals_body and ("erub" in deals_body or "rub" in deals_body)
-            if is_deals_landing and deals_json_seen and deals_visible:
+            deals_capture_seen = page_offer_batch_ready(cdp.capture["deals_everyone_offers"])
+            if is_deals_landing and deals_capture_seen:
                 session_ready = True
                 if eid_provider_seen:
                     print("EID_HANDOFF=SBERKASSA_CALLBACK_CONFIRMED", flush=True)
@@ -676,9 +695,9 @@ def main() -> int:
             )
             return 1
 
-        workspace = Path(os.environ["GITHUB_WORKSPACE"])
-        (workspace / "session-authenticated.txt").write_text("sberkassa\n", encoding="utf-8")
-        (workspace / "sberkassa-profile-ready.txt").write_text("profile_ready\n", encoding="utf-8")
+        # Authentication alone is not a completed collection and must not
+        # make the profile eligible for persistence. The orchestrator writes
+        # readiness markers only after validating the completed quote artifact.
         print("SBERKASSA_SESSION_AUTHENTICATED=YES", flush=True)
         STATUS_FILE.write_text("SBERKASSA_SESSION_AUTHENTICATED", encoding="utf-8")
         print("CHROMIUM_PROFILE_PERSISTENCE=ELIGIBLE_AFTER_SBERKASSA_AUTH", flush=True)
@@ -943,9 +962,8 @@ def main() -> int:
 
             now = time.monotonic()
             if is_deals:
-                deals_data_ready = (
-                    cdp.capture["deals_everyone_offers"]["json_response_count"] > 0
-                    and any("курс:" in line.lower() for line in state.get("quoteLines", []))
+                deals_data_ready = page_offer_batch_ready(
+                    cdp.capture["deals_everyone_offers"]
                 )
                 if deals_data_ready:
                     if deals_ready_since is None:
