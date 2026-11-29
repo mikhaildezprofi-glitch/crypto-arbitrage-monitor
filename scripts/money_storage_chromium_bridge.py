@@ -389,10 +389,12 @@ def select_approved_currency_pair(cdp: CDP) -> dict:
               toOptionCount: Object.keys(toControl.options || {}).length };
           }
           window.__moneyStorageOffersCaptures = [];
-          fromControl.setValue(fromKey, true);
-          toControl.setValue(toKey, true);
-          from.dispatchEvent(new Event("change", { bubbles: true }));
-          to.dispatchEvent(new Event("change", { bubbles: true }));
+          // Do not use Tom Select's silent mode: it suppresses the native change
+          // event that the site's own request-building handlers rely on.
+          // setValue() emits the real change event; the reader below then waits
+          // for the page-originated GET with from=USDT&to=ECR.
+          fromControl.setValue(fromKey);
+          toControl.setValue(toKey);
           const selectedFrom = String(from.value || "");
           const selectedTo = String(to.value || "");
           const fromOption = (fromControl.options || {})[selectedFrom] || {};
