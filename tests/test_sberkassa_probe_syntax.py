@@ -40,7 +40,7 @@ class SberkassaProbeSyntaxTests(unittest.TestCase):
         import hashlib
         project_root = Path(__file__).resolve().parents[1]
         data = (project_root / "scripts" / "sberkassa_auth_only.py").read_bytes()
-        git_blob_sha = hashlib.sha1(b"blob " + str(len(data)).encode() + b"\\0" + data).hexdigest()
+        git_blob_sha = hashlib.sha1(b"blob " + str(len(data)).encode() + b"\0" + data).hexdigest()
         self.assertEqual(git_blob_sha, "8096c1d4d03079aae2a021dfd59b529166b590a4")
 
     def test_api_collector_uses_cdp_network_only(self):
