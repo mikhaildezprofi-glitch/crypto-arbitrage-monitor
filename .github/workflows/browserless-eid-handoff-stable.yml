@@ -257,7 +257,7 @@ jobs:
             # Start at the exact Sberkassa login page requested by the user.
             # Its own normal E-ID redirect is completed manually in this tab.
             CHROMIUM_START_URL="https://sberkassa.site/login"
-            BRIDGE_SCRIPT="scripts/sberkassa_chromium_probe.py"
+            BRIDGE_SCRIPT="scripts/sberkassa_auth_and_collect.py"
           else
             CHROMIUM_START_URL="https://storage.money/account"
             BRIDGE_SCRIPT="scripts/money_storage_chromium_bridge.py"
@@ -463,3 +463,21 @@ jobs:
           path: sberkassa-current-inspection.json
           if-no-files-found: error
           retention-days: 1
+
+      - name: Publish Sberkassa current API offers
+        if: always() && hashFiles('sberkassa-current-offers.json') != ''
+        uses: actions/upload-artifact@v5
+        with:
+          name: sberkassa-current-api-offers
+          path: sberkassa-current-offers.json
+          if-no-files-found: error
+          retention-days: 1
+
+      - name: Publish Sberkassa step-by-step API report
+        if: always() && hashFiles('sberkassa-api-collection-report.json') != ''
+        uses: actions/upload-artifact@v5
+        with:
+          name: sberkassa-api-collection-report
+          path: sberkassa-api-collection-report.json
+          if-no-files-found: error
+          retention-days: 3
