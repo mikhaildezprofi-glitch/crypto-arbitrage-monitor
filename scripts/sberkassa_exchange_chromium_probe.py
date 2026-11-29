@@ -413,6 +413,12 @@ def main() -> int:
             if (!option) return '';
             const direct = optionCurrencyId(option);
             const walletId = String(option.value || '');
+            try {
+              const wallet = window.walletsStore?.getWallet?.(walletId);
+              if (wallet && wallet.currency_id !== undefined && wallet.currency_id !== null) {
+                return String(wallet.currency_id);
+              }
+            } catch (_) {}
             const roots = [
               window.wallets, window.wallet_list, window.user_wallets,
               window.walletStore, window.walletsStore, window.wallets_data
