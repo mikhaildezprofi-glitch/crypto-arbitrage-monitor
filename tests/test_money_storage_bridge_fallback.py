@@ -31,16 +31,18 @@ class MoneyStorageBridgeFallbackTests(unittest.TestCase):
         self.assertIn('STATUS_FILE.write_text("AUTH_REQUIRED"', source)
         self.assertIn('final_status = "SESSION_CHECK_TIMEOUT" if SESSION_CHECK else ("AUTH_REQUIRED" if NONINTERACTIVE else "MONEY_STORAGE_RETURN_TIMEOUT")', source)
 
-    def test_auth_only_mode_persists_session_without_offers_api(self):
+    def test_auth_only_mode_requires_offers_json_and_visible_quote_data(self):
         root = Path(__file__).resolve().parents[1]
         source = (root / "scripts" / "money_storage_chromium_bridge.py").read_text(encoding="utf-8")
         self.assertIn('AUTH_ONLY = os.environ.get("MONEY_STORAGE_AUTH_ONLY") == "1"', source)
         self.assertIn('STATUS_FILE.write_text("AUTHENTICATED"', source)
-        self.assertIn('self.storage_auth_probe_status: int | None = None', source)
-        self.assertIn('parsed.path == "/api/get_wallets"', source)
-        self.assertIn('cdp.storage_auth_probe_status == 200', source)
-        self.assertIn('Network.setBlockedURLs', source)
-        self.assertIn('/public_deals/fetch*', source)
+        self.assertIn('self.pending_offer_json_responses: list[tuple[str, int]] = []', source)
+        self.assertIn('parsed.path == "/public_deals/fetch"', source)
+        self.assertIn('def drain_offer_json(self)', source)
+        self.assertIn('cdp.offer_json_status == 200', source)
+        self.assertIn('"курс" in body.lower() and "usdt" in body.lower() and "ecr" in body.lower()', source)
+        self.assertIn('MONEY_STORAGE_OFFERS_ENDPOINT=OBSERVE_ONLY', source)
+        self.assertNotIn('Network.setBlockedURLs', source)
         self.assertIn('Path(os.environ["GITHUB_WORKSPACE"], "session-authenticated.txt")', source)
         self.assertIn('if AUTH_ONLY or RETURN_ONLY or SESSION_CHECK or FORM_INSPECTION:', source)
         self.assertIn('if not SESSION_CHECK and not AUTH_ONLY and not RETURN_ONLY and not FORM_INSPECTION:', source)
