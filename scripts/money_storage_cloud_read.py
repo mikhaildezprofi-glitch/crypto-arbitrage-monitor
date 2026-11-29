@@ -312,7 +312,7 @@ def fetch_from_authenticated_page(page) -> dict[str, Any]:
     # authenticated even when the quote itself is stale. Preserve the encrypted
     # session independently from quote freshness so the user need not repeat E-ID.
     workspace = Path(os.environ.get("GITHUB_WORKSPACE", "."))
-    (workspace / "session-authenticated.txt").write_text("money_storage\\n", encoding="utf-8")
+    (workspace / "session-authenticated.txt").write_text("money_storage\n", encoding="utf-8")
 
     snapshot = parse_authenticated_payload(payload, observed_at=runner_now)
     snapshot["browser_clock_skew_seconds"] = round(clock_skew_seconds, 3)
