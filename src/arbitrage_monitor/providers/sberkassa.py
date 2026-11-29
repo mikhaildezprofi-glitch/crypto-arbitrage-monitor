@@ -128,8 +128,10 @@ def extract_erub_rub_offer_records(payload: Any, limit: int = 500) -> list[dict[
             if "back_rate" in node:
                 back_rate = node.get("back_rate")
                 create_time = node.get("create_time")
+                rate = node.get("rate")
                 records.append({
                     "back_rate": str(back_rate)[:64] if back_rate is not None else None,
+                    "rate": str(rate)[:64] if rate is not None else None,
                     "create_time": str(create_time)[:64] if create_time is not None else None,
                 })
                 return
@@ -217,24 +219,43 @@ class SberkassaSnapshotQuoteProvider:
         page = artifact.get("pages", {}).get("deals_everyone_offers", {})
         if page.get("url_path") != "/deals#tab-3":
             raise RuntimeError("Sberkassa snapshot is not from the Everyone Offers deals tab.")
-        request = page.get("offer_request", {})
-        if (
-            request.get("path") != "/public_deals/fetch"
-            or (request.get("from"), request.get("to")) not in {("ERUB", "RUB"), ("RUB", "ERUB")}
-            or request.get("status") != 200
-        ):
-            raise RuntimeError("Sberkassa offers were not fetched using an ERUB/RUB request in either direction.")
-        records = page.get("offer_records")
+        batches = page.get("offer_batches")
+        if isinstance(batches, list):
+            erub_rub_batches = [
+                batch for batch in batches
+                if isinstance(batch, dict)
+                and isinstance(batch.get("request"), dict)
+                and batch["request"].get("path") == "/public_deals/fetch"
+                and (batch["request"].get("from"), batch["request"].get("to")) == ("ERUB", "RUB")
+                and batch["request"].get("status") == 200
+                and isinstance(batch.get("records"), list)
+                and batch.get("records")
+            ]
+            if not erub_rub_batches:
+                raise RuntimeError("Sberkassa snapshot has no page-originated ERUB -> RUB offers; reverse-direction records are retained but are not converted.")
+            selected_batch = erub_rub_batches[-1]
+            request = selected_batch["request"]
+            records = selected_batch["records"]
+        else:
+            # Backward compatibility for snapshots created before directional batches.
+            request = page.get("offer_request", {})
+            records = page.get("offer_records")
+            if (
+                request.get("path") != "/public_deals/fetch"
+                or (request.get("from"), request.get("to")) != ("ERUB", "RUB")
+                or request.get("status") != 200
+            ):
+                raise RuntimeError("Sberkassa snapshot has no page-originated ERUB -> RUB request.")
         if not isinstance(records, list) or not records:
-            raise RuntimeError("Sberkassa snapshot contains no normalized ERUB -> RUB offers.")
+            raise RuntimeError("Sberkassa snapshot contains no ERUB -> RUB offer records.")
 
         normalized = []
         for row in records:
             if not isinstance(row, dict):
                 raise RuntimeError("Sberkassa snapshot contains a malformed offer record.")
             normalized.append({
-                "from_currency": "ERUB",
-                "to_currency": "RUB",
+                "from_currency": request["from"],
+                "to_currency": request["to"],
                 "back_rate": row.get("back_rate"),
                 "create_time": row.get("create_time"),
             })
