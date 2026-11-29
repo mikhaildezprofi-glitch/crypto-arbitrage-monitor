@@ -166,6 +166,7 @@ class Discovery:
                 "from_service_worker": bool(resp.get("fromServiceWorker", False)),
                 "at_utc": now(),
                 "request_id": p.get("requestId", ""),
+                "base64_encoded": False,
             }
             self.responses.append(item)
         elif method == "Network.loadingFailed":
@@ -188,11 +189,12 @@ class Discovery:
             if not rid:
                 continue
             try:
-                body = self.command("Network.getResponseBody", {"requestId": rid}, timeout=4).get("body", "")
+                body_result = self.command("Network.getResponseBody", {"requestId": rid}, timeout=4)
+                body = body_result.get("body", "")
                 if len(body) > MAX_BODY:
                     item["body_inspection"] = "skipped_body_too_large"
                     continue
-                raw = base64.b64decode(body) if item.get("base64Encoded") else body.encode("utf-8", "replace")
+                raw = base64.b64decode(body) if body_result.get("base64Encoded") else body.encode("utf-8", "replace")
                 parsed = json.loads(raw.decode("utf-8", "replace"))
                 paths, samples, count = inspect_json(parsed)
                 item["json_valid"] = True
@@ -260,6 +262,8 @@ def main():
         report["network_errors"] = cdp.errors[:100]
         report["finished_at_utc"] = now()
         report["status"] = "completed" if report["responses"] else "no_sberkassa_responses_observed"
+        report["authenticated_page_confirmed"] = any(x.get("path") == "/deals" and x.get("status") == 200 for x in report["responses"])
+        report["offers_endpoint_seen"] = any(x.get("path") == "/public_deals/fetch" and x.get("status") == 200 for x in report["responses"])
         REPORT.write_text(json.dumps(report, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
         STATUS.write_text(report["status"] + "\n", encoding="utf-8")
         print("SBERKASSA_DIAGNOSTIC_STATUS=" + report["status"], flush=True)
