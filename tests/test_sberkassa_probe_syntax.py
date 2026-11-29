@@ -39,7 +39,7 @@ class SberkassaProbeSyntaxTests(unittest.TestCase):
         self.assertNotIn("localStorage.setItem('currency_from'", source)
         self.assertNotIn("localStorage.setItem('currency_to'", source)
         self.assertIn('"https://sberkassa.site/deals#tab-3"', source)
-        self.assertIn("if request != expected_request or not records:", source)
+        self.assertIn('request_direction in expected_request["directions"]', source)
         self.assertIn("SBERKASSA_ERUB_RUB_VALIDATED", source)
         self.assertIn("SBERKASSA_SESSION=RESTORED_PROFILE_REUSED", source)
         self.assertNotIn("SBERKASSA_AUTO_NAVIGATE=exchange", source)
@@ -85,7 +85,7 @@ class SberkassaProbeSyntaxTests(unittest.TestCase):
     def test_sberkassa_uses_the_agreed_independent_freshness_and_average_rules(self):
         project_root = Path(__file__).resolve().parents[1]
         readme = (project_root / "README.md").read_text(encoding="utf-8")
-        self.assertIn("at least one correctly directed offer", readme)
+        self.assertIn("accept either `ERUB → RUB` or `RUB → ERUB`", readme)
         self.assertIn("15 minutes before collection", readme)
         self.assertIn("regardless of their creation times", readme)
         self.assertIn("arithmetic mean of `back_rate`", readme)
