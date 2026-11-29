@@ -39,7 +39,7 @@ def write_diagnostic_report(status: str, phase: str, reason: str, details: dict 
         "details": details or {},
     }
     DIAGNOSTIC_FILE.write_text(
-        json.dumps(payload, ensure_ascii=False, indent=2) + "\\n",
+        json.dumps(payload, ensure_ascii=False, indent=2) + "\n",
         encoding="utf-8",
     )
     print("SBERKASSA_EXCHANGE_DIAGNOSTIC_REPORT_WRITTEN=" + str(DIAGNOSTIC_FILE), flush=True)
