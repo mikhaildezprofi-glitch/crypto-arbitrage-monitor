@@ -381,8 +381,8 @@ def select_approved_currency_pair(cdp: CDP) -> dict:
               codeIn(item.textContent).includes(code) || codeIn(item.value).includes(code));
             return native ? native.value : null;
           };
-          const fromKey = resolveKey(from, fromControl, "ECR");
-          const toKey = resolveKey(to, toControl, "USDT");
+          const fromKey = resolveKey(from, fromControl, "USDT");
+          const toKey = resolveKey(to, toControl, "ECR");
           if (fromKey == null || toKey == null) {
             return { ok: false, reason: "required_currency_option_missing",
               fromOptionCount: Object.keys(fromControl.options || {}).length,
@@ -408,15 +408,15 @@ def select_approved_currency_pair(cdp: CDP) -> dict:
           };
           const fromCode = selectedCode(from, selectedFrom, fromOption);
           const toCode = selectedCode(to, selectedTo, toOption);
-          const ok = fromCode === "ECR" && toCode === "USDT";
+          const ok = fromCode === "USDT" && toCode === "ECR";
           return { ok, selectedFrom, selectedTo, fromCode, toCode,
-            reason: ok ? "selected_raw_ECR_to_USDT_displayed_USDT_to_ECR" : "selection_verification_failed" };
+            reason: ok ? "selected_Give_USDT_Receive_ECR" : "selection_verification_failed" };
         })()"""
     )
     if not isinstance(result, dict) or not result.get("ok"):
         reason = result.get("reason", "unknown") if isinstance(result, dict) else "no_result"
         raise RuntimeError("Money Storage currency selection failed closed: " + str(reason))
-    print("MONEY_STORAGE_CURRENCY_PAIR_SELECTED raw_from=ECR raw_to=USDT display=USDT-ECR", flush=True)
+    print("MONEY_STORAGE_CURRENCY_PAIR_SELECTED Give=USDT Receive=ECR display=USDT-ECR", flush=True)
     return result
 
 
