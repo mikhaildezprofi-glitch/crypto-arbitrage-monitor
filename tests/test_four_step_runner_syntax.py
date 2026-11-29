@@ -155,32 +155,28 @@ class FourStepRunnerSyntaxTests(unittest.TestCase):
         self.assertNotIn("MONEY_STORAGE_OFFERS_JSON", verification)
         self.assertNotIn("MONEY_STORAGE_PAGE_DATA_VISIBLE", verification)
 
-    def test_sberkassa_manual_auth_keeps_browser_open_and_emits_failure_report(self):
+    def test_sberkassa_manual_auth_and_minimal_capture_contract(self):
         root = Path(__file__).resolve().parents[1]
         probe_path = root / "scripts" / "sberkassa_chromium_probe.py"
         probe = probe_path.read_text(encoding="utf-8")
         compile(probe, str(probe_path), "exec")
         self.assertIn('auth_deadline = time.monotonic() + 120 if noninteractive else None', probe)
-        self.assertIn('SBERKASSA_AUTH_MODE=MANUAL_HANDOFF_WAIT', probe)
-        self.assertIn('write_diagnostic_report(', probe)
-        self.assertIn('no_page_originated_public_deals_request_or_records', probe)
-        self.assertIn('unhandled_probe_exception', probe)
-        self.assertIn('STATUS_FILE.write_text("SBERKASSA_SESSION_AUTHENTICATED"', probe)
+        self.assertIn('EID_HANDOFF=MANUAL_LOGIN_REQUIRED', probe)
+        self.assertIn('DEADLINE_SECONDS = 300', probe)
+        self.assertIn('MAX_OFFERS = 20', probe)
+        self.assertIn('SBERKASSA_CAPTURE_COMPLETE', probe)
+        self.assertNotIn('write_diagnostic_report', probe)
+        self.assertNotIn('sberkassa-diagnostic-report.json', probe)
         browser = (root / "scripts" / "keep_browser_and_tunnel_alive.sh").read_text(encoding="utf-8")
         self.assertIn('SBERKASSA_PROFILE_SAVE_AFTER_CAPTURE=YES', browser)
-        self.assertIn('printf \'%s\\\\n\' profile_ready > sberkassa-profile-ready.txt', browser)
         self.assertIn('CHROMIUM_CLOSED_AND_PROFILE_FLUSHED', browser)
         self.assertIn('SHARED_BROWSER_ALL_COLLECTORS_TERMINAL=YES', browser)
-        self.assertIn('SHARED_BROWSER_FAILURES_RECORDED=YES', browser)
-        self.assertIn('Wait for every collector to reach a terminal state', browser)
         self.assertIn('for i in $(seq 1 900); do', browser)
-        self.assertIn('manual_login_not_completed_within_30_minute_browser_window', browser)
-        self.assertIn('SBERKASSA_DIAGNOSTIC_REPORT_WRITTEN=sberkassa-diagnostic-report.json', browser)
-        self.assertIn('authenticated_but_quote_capture_not_completed_within_30_minute_browser_window', browser)
-
+        self.assertNotIn('SBERKASSA_DIAGNOSTIC_REPORT_WRITTEN', browser)
+        self.assertNotIn('sberkassa-diagnostic-report.json', browser)
         workflow = (root / ".github" / "workflows" / "browserless-eid-handoff-stable.yml").read_text(encoding="utf-8")
-        self.assertIn("name: Publish Sberkassa failure diagnostics", workflow)
-        self.assertIn("path: sberkassa-diagnostic-report.json", workflow)
+        self.assertNotIn("name: Publish Sberkassa failure diagnostics", workflow)
+        self.assertNotIn("path: sberkassa-diagnostic-report.json", workflow)
 
 
 
