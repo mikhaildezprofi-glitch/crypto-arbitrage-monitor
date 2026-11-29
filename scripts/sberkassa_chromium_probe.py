@@ -880,17 +880,26 @@ def main() -> int:
                 records = page_capture.get("offer_records", [])
                 expected_request = {
                     "path": "/public_deals/fetch",
-                    "from": "ERUB",
-                    "to": "RUB",
+                    "directions": (("ERUB", "RUB"), ("RUB", "ERUB")),
                     "status": 200,
                 }
-                if request != expected_request or not records:
+                request_direction = (request.get("from"), request.get("to"))
+                request_ok = (
+                    request.get("path") == expected_request["path"]
+                    and request_direction in expected_request["directions"]
+                    and request.get("status") == expected_request["status"]
+                )
+                if not request_ok or not records:
                     STATUS_FILE.write_text("SBERKASSA_CAPTURE_FAILED", encoding="utf-8")
                     write_diagnostic_report(
                         "SBERKASSA_CAPTURE_FAILED", "offer_capture_validation",
                         "expected_public_deals_request_or_records_missing",
                         {
-                            "expected_request": expected_request,
+                            "expected_request": {
+                                "path": expected_request["path"],
+                                "directions": [list(pair) for pair in expected_request["directions"]],
+                                "status": expected_request["status"],
+                            },
                             "actual_request": {
                                 key: request.get(key) for key in ("path", "from", "to", "status")
                                 if isinstance(request, dict) and key in request
@@ -901,7 +910,7 @@ def main() -> int:
                     )
                     print(
                         "SBERKASSA_OFFERS_VALIDATION_FAILED request_ok=%s records=%s required_at_least=1"
-                        % (request == expected_request, len(records)),
+                        % (request_ok, len(records)),
                         flush=True,
                     )
                     return 1
@@ -926,7 +935,7 @@ def main() -> int:
                         {
                             "matching_offer_count": quote.matching_offer_count,
                             "selected_offer_count": quote.selected_offer_count,
-                            "required_direction": "ERUB->RUB",
+                            "required_direction": "ERUB/RUB in either page-selected direction",
                             "freshness_rule_seconds": 900,
                         },
                     )
