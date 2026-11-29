@@ -99,7 +99,7 @@ class SberkassaProbeSyntaxTests(unittest.TestCase):
         self.assertIn("15 minutes before collection", readme)
         self.assertIn("regardless of their creation times", readme)
         self.assertIn("arithmetic mean of `back_rate`", readme)
-        self.assertIn("ignore `rate` completely", readme)
+        self.assertIn("`rate` is retained as source data but is not used in the average", readme)
         self.assertIn("single rate", readme)
 
     def test_sberkassa_workflow_starts_from_its_own_login_page(self):
