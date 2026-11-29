@@ -170,17 +170,21 @@ def build_erub_rub_offer_quote(
     ]
     freshest = max(fresh_times) if fresh_times else None
 
-    selected = matching[:MAX_OFFERS]
-    if not selected:
-        return SberkassaOfferQuote(None, False, freshest, 0, 0, "no_matching_erub_rub_offers")
-    rates = [_parse_rate(row.get("back_rate")) for row in selected]
-    if any(rate is None for rate in rates):
-        return SberkassaOfferQuote(None, freshest is not None, freshest, len(matching), len(selected), "invalid_back_rate_in_first_20")
+    valid_rates = [
+        rate for row in matching
+        if (rate := _parse_rate(row.get("back_rate"))) is not None
+    ]
+    selected_rates = valid_rates[:MAX_OFFERS]
+    if len(selected_rates) < MAX_OFFERS:
+        return SberkassaOfferQuote(
+            None, freshest is not None, freshest, len(matching),
+            len(selected_rates), "fewer_than_20_valid_back_rates",
+        )
 
-    average = sum((rate for rate in rates if rate is not None), Decimal("0")) / Decimal(len(rates))
+    average = sum(selected_rates, Decimal("0")) / Decimal(MAX_OFFERS)
     if freshest is None:
-        return SberkassaOfferQuote(average, False, None, len(matching), len(selected), "no_offer_created_within_15_minutes")
-    return SberkassaOfferQuote(average, True, freshest, len(matching), len(selected))
+        return SberkassaOfferQuote(average, False, None, len(matching), MAX_OFFERS, "no_offer_created_within_15_minutes")
+    return SberkassaOfferQuote(average, True, freshest, len(matching), MAX_OFFERS)
 
 
 def build_page_selected_offer_quote(
@@ -222,23 +226,27 @@ def build_page_selected_offer_quote(
         and cutoff <= created <= collected_at
     ]
     freshest = max(fresh_times) if fresh_times else None
-    selected = matching[:MAX_OFFERS]
-    if not selected:
-        return SberkassaOfferQuote(None, False, freshest, 0, 0, "no_matching_page_direction_offers"), rate_field
-
-    rates = [_parse_rate(row.get(rate_field)) for row in selected]
-    if any(rate is None for rate in rates):
+    valid_rates = [
+        rate for row in matching
+        if (rate := _parse_rate(row.get(rate_field))) is not None
+    ]
+    selected_rates = valid_rates[:MAX_OFFERS]
+    if len(selected_rates) < MAX_OFFERS:
         return (
-            SberkassaOfferQuote(None, freshest is not None, freshest, len(matching), len(selected), f"invalid_{rate_field}_in_first_20"),
+            SberkassaOfferQuote(
+                None, freshest is not None, freshest, len(matching),
+                len(selected_rates), "fewer_than_20_valid_back_rates",
+            ),
             rate_field,
         )
-    average = sum((rate for rate in rates if rate is not None), Decimal("0")) / Decimal(len(rates))
+
+    average = sum(selected_rates, Decimal("0")) / Decimal(MAX_OFFERS)
     if freshest is None:
         return (
-            SberkassaOfferQuote(average, False, None, len(matching), len(selected), "no_offer_created_within_15_minutes"),
+            SberkassaOfferQuote(average, False, None, len(matching), MAX_OFFERS, "no_offer_created_within_15_minutes"),
             rate_field,
         )
-    return SberkassaOfferQuote(average, True, freshest, len(matching), len(selected)), rate_field
+    return SberkassaOfferQuote(average, True, freshest, len(matching), MAX_OFFERS), rate_field
 
 
 class SberkassaSnapshotQuoteProvider:
