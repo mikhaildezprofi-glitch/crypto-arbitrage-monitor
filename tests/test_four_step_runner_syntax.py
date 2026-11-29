@@ -80,6 +80,12 @@ class FourStepRunnerSyntaxTests(unittest.TestCase):
         self.assertIn('SBERKASSA_DEALS_COLLECTOR_STARTED_AFTER_EXCHANGE=YES', browser)
         self.assertIn('SBERKASSA_PROFILE_SAVE_REQUIRES_BOTH_STAGES=YES', browser)
         self.assertIn('SBERKASSA_BOTH_COLLECTORS_COMPLETE=YES', browser)
+        sequential = browser[browser.index('if [ "$TARGET" = "sberkassa_all" ]; then\\n    SX_STATUS='):browser.index('elif [ "$TARGET" = "all" ]; then', browser.index('if [ "$TARGET" = "sberkassa_all" ]; then\\n    SX_STATUS='))]
+        self.assertIn('SBERKASSA_BROWSER_REMAINS_OPEN_FOR_MANUAL_AUTH=YES', sequential)
+        self.assertIn('SBERKASSA_EXCHANGE_SESSION_EXPIRED|SBERKASSA_EXCHANGE_WAITING_FOR_AUTH', sequential)
+        terminal_statuses = sequential[sequential.index('case "$SX_STATUS" in'):sequential.index('if [ "$SBERKASSA_DEALS_STARTED" = "1" ]')]
+        self.assertNotIn('SBERKASSA_EXCHANGE_SESSION_EXPIRED|', terminal_statuses.split('SBERKASSA_MANUAL_EID_REQUIRED=YES')[0])
+        self.assertIn('SBERKASSA_EXCHANGE_AUTH_TIMEOUT', terminal_statuses)
         self.assertIn('SBERKASSA_STATUS_FILE=/tmp/sberkassa-sell-status', browser)
         self.assertNotIn('EXTRA_START_URLS=("https://sberkassa.site/deals#tab-3")', browser)
         deals_opened = browser.index('SBERKASSA_DEALS_TAB_OPENED_AFTER_EXCHANGE=YES')
