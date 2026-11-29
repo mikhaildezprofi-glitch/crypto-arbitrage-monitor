@@ -16,7 +16,6 @@ from decimal import Decimal, InvalidOperation
 from pathlib import Path
 from urllib.parse import urlparse
 
-import websocket
 
 DEBUG_ENDPOINT = "http://127.0.0.1:9222/json/list"
 TARGET_URL = "https://sberkassa.site/deals#tab-3"
@@ -236,6 +235,8 @@ def page_targets() -> list[dict]:
 
 class ApiObserver:
     def __init__(self, target: dict, reporter: StepReporter):
+        import websocket
+
         self.ws = websocket.create_connection(
             target["webSocketDebuggerUrl"],
             timeout=2,
