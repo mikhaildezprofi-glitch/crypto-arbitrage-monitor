@@ -26,7 +26,7 @@ DEADLINE = int(os.environ.get("SBERKASSA_DIAGNOSTIC_TIMEOUT_SECONDS", "900"))
 MAX_BODY = 2_000_000
 SAFE_QUERY = {"from", "to", "offset", "limit"}
 SENSITIVE = re.compile(r"(cookie|token|secret|password|auth|session|email|phone|name|address|wallet|account|card|csrf|signature)", re.I)
-INTERESTING = re.compile(r"(rate|price|currency|amount|direction|from|to|create|update|time|date|pair|type|side)", re.I)
+INTERESTING = re.compile(r"(rate|price|currency|direction|from|to|create|update|time|date|pair|type|side)", re.I)
 NUMERIC = re.compile(r"[-+]?\d+(?:[.,]\d+)?")
 CURRENCY = re.compile(r"^(RUB|ERUB|USDT|USD|EUR|BTC|ETH)$", re.I)
 
@@ -43,6 +43,16 @@ def targets():
 def safe_query(url):
     query = parse_qs(urlparse(url).query, keep_blank_values=True)
     return {k: query[k][:3] for k in SAFE_QUERY if k in query}
+
+
+def safe_path(path):
+    parts = []
+    for part in path.split("/"):
+        if SENSITIVE.search(part) or re.fullmatch(r"[0-9a-fA-F-]{24,}", part) or re.fullmatch(r"\d{6,}", part):
+            parts.append(":redacted")
+        else:
+            parts.append(part[:80])
+    return "/".join(parts)[:180]
 
 
 def safe_scalar(key, value):
@@ -72,6 +82,8 @@ def inspect_json(value):
         if isinstance(node, dict):
             for key, child in node.items():
                 name = str(key)[:80]
+                if SENSITIVE.search(name):
+                    continue
                 child_path = f"{path}.{name}"
                 kind = "object" if isinstance(child, dict) else "array" if isinstance(child, list) else type(child).__name__
                 paths[(child_path, kind)] += 1
@@ -134,7 +146,7 @@ class Discovery:
             if not frame.get("parentId"):
                 url = frame.get("url", "")
                 parsed = urlparse(url)
-                self.navs.append({"host": parsed.netloc, "path": parsed.path, "fragment": parsed.fragment, "at_utc": now()})
+                self.navs.append({"host": parsed.netloc, "path": safe_path(parsed.path), "fragment": parsed.fragment, "at_utc": now()})
         elif method == "Page.loadEventFired":
             self.page_loaded = True
         elif method == "Network.requestWillBeSent":
@@ -156,7 +168,7 @@ class Discovery:
                 return
             request = self.pending.get(p.get("requestId", ""), {})
             item = {
-                "path": parsed.path[:180],
+                "path": safe_path(parsed.path),
                 "method": request.get("method", "unknown"),
                 "resource_type": p.get("type", "unknown"),
                 "status": int(resp.get("status", 0)),
