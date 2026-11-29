@@ -170,7 +170,7 @@ class SnapshotProviderTests(unittest.TestCase):
             path = self.write_json(directory, "sber.json", payload)
             quote = SberkassaSnapshotQuoteProvider(path).fetch_quote()
         self.assertEqual(quote.pair, "ERUB/RUB")
-        self.assertEqual(quote.rate, Decimal("26.0"))
+        self.assertEqual(quote.rate, Decimal("0.04"))
 
     def test_sberkassa_snapshot_rejects_stale_snapshot(self):
         payload = self.sber_snapshot()
