@@ -812,12 +812,11 @@ def main() -> int:
             ):
                 post_eid_navigation_attempted = True
                 print("EID_RETURN=ACCOUNT_CONFIRMED; opening the Everyone Offers tab", flush=True)
-                # Record the normal E-ID callback as a candidate only.
-                # The final authentication marker is written later, and only
-                # after the site's protected /api/get_wallets request returns 200.
-                profile_ready = Path(os.environ["GITHUB_WORKSPACE"]) / "money-storage-profile-ready.txt"
-                profile_ready.write_text("profile_ready\\n", encoding="utf-8")
-                print("CHROMIUM_PROFILE_PERSISTENCE=ELIGIBLE_AFTER_EID_RETURN", flush=True)
+                # E-ID return is navigation only, not authentication proof.
+                # Do not create either persistence/auth marker here: the selected
+                # USDT/ECR offers JSON and visible page course/currencies must pass
+                # together in the AUTH_ONLY gate below.
+                print("EID_RETURN=AUTH_CHECK_PENDING; no profile marker created", flush=True)
                 cdp.command("Page.navigate", {"url": "https://storage.money/deals#tab-3"})
                 time.sleep(2)
                 continue
