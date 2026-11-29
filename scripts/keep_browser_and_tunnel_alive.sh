@@ -234,7 +234,7 @@ elif [ "$TARGET" = "sberkassa" ]; then
 elif [ "$TARGET" = "sberkassa_diagnostic" ]; then
   # Diagnostic attaches to about:blank, enables CDP, then navigates to deals.
   CHROMIUM_START_URL="about:blank"
-  BRIDGE_SCRIPT="scripts/sberkassa_page_discovery.py"
+  BRIDGE_SCRIPT="scripts/sberkassa_diagnostic_runner.sh"
 elif [ "$TARGET" = "sberkassa_exchange" ]; then
   # Separate authenticated /exchange discovery probe. It blocks all
   # non-GET requests and never changes page controls.
@@ -533,7 +533,7 @@ elif [ "$TARGET" = "money_storage" ] && [ "$INSPECT_CURRENCY_FORM" = "true" ]; t
   MONEY_STORAGE_FORM_INSPECTION=1 python3 "$BRIDGE_SCRIPT" >/tmp/eid-browser.log 2>&1 &
 elif [ "$TARGET" = "sberkassa_diagnostic" ]; then
   SBERKASSA_DIAGNOSTIC_STATUS_FILE=/tmp/sberkassa-diagnostic-status \
-    python3 "$BRIDGE_SCRIPT" >/tmp/sberkassa-diagnostic-browser.log 2>&1 &
+    bash "$BRIDGE_SCRIPT" >/tmp/sberkassa-diagnostic-browser.log 2>&1 &
 elif [ "$TARGET" = "sberkassa" ] && [ "$COLLECTION_EVENT_NAME" = "push" ]; then
   # Push-triggered test uses the previously saved session only. If it
   # expired, fail closed instead of waiting for a manual login.
