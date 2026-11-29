@@ -18,6 +18,7 @@ class SberkassaProbeTests(unittest.TestCase):
         self.assertIn('"create_time"', self.source)
         self.assertIn("SBERKASSA_REQUIRED_FIELDS=back_rate,create_time", self.source)
         self.assertNotIn('"rate": scalar(node.get("rate"))', self.source)
+        self.assertNotIn('node.get("rate")', self.source)
         self.assertIn("DEADLINE_SECONDS = 300", self.source)
         self.assertIn("build_page_selected_offer_quote", self.source)
         self.assertIn("SBERKASSA_CAPTURE_COMPLETE", self.source)
