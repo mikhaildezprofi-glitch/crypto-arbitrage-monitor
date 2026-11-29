@@ -31,11 +31,20 @@ class MoneyStorageBridgeFallbackTests(unittest.TestCase):
         self.assertIn('STATUS_FILE.write_text("AUTH_REQUIRED"', source)
         self.assertIn('final_status = "SESSION_CHECK_TIMEOUT" if SESSION_CHECK else ("AUTH_REQUIRED" if NONINTERACTIVE else "MONEY_STORAGE_RETURN_TIMEOUT")', source)
 
+    def test_auth_only_mode_persists_session_without_offers_api(self):
+        root = Path(__file__).resolve().parents[1]
+        source = (root / "scripts" / "money_storage_chromium_bridge.py").read_text(encoding="utf-8")
+        self.assertIn('AUTH_ONLY = os.environ.get("MONEY_STORAGE_AUTH_ONLY") == "1"', source)
+        self.assertIn('STATUS_FILE.write_text("AUTHENTICATED"', source)
+        self.assertIn('Path(os.environ["GITHUB_WORKSPACE"], "session-authenticated.txt")', source)
+        self.assertIn('if AUTH_ONLY or RETURN_ONLY or SESSION_CHECK or FORM_INSPECTION:', source)
+        self.assertIn('if not SESSION_CHECK and not AUTH_ONLY and not RETURN_ONLY and not FORM_INSPECTION:', source)
+
     def test_access_only_modes_never_fall_through_to_quote_reader(self):
         root = Path(__file__).resolve().parents[1]
         source = (root / "scripts" / "money_storage_chromium_bridge.py").read_text(encoding="utf-8")
-        guard = source.index("if RETURN_ONLY or SESSION_CHECK or FORM_INSPECTION:")
-        capture_guard = source.index("if not SESSION_CHECK and not RETURN_ONLY and not FORM_INSPECTION:")
+        guard = source.index("if AUTH_ONLY or RETURN_ONLY or SESSION_CHECK or FORM_INSPECTION:")
+        capture_guard = source.index("if not SESSION_CHECK and not AUTH_ONLY and not RETURN_ONLY and not FORM_INSPECTION:")
         capture_install = source.index('"Page.addScriptToEvaluateOnNewDocument"')
         self.assertLess(capture_guard, capture_install)
         offer_read = source.index("snapshot = fetch_from_authenticated_page(page)")
