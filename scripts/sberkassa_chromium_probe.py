@@ -130,7 +130,9 @@ def page_offer_batch_ready(capture: dict) -> bool:
         return False
     request = batch.get("request", {})
     records = batch.get("records", [])
-    direction = (request.get("from"), request.get("to")) if isinstance(request, dict) else (None, None)
+    if not isinstance(request, dict):
+        return False
+    direction = (request.get("from"), request.get("to"))
     return (
         request.get("path") == "/public_deals/fetch"
         and request.get("status") == 200
