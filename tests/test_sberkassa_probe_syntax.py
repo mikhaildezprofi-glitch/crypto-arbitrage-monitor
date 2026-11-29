@@ -14,8 +14,10 @@ class SberkassaProbeTests(unittest.TestCase):
         self.assertIn("MAX_OFFERS = 20", self.source)
         self.assertIn("MAX_SCAN_RECORDS = 500", self.source)
         self.assertIn("def extract_offer_candidates", self.source)
+        self.assertIn('"rate"', self.source)
         self.assertIn('"back_rate"', self.source)
         self.assertIn('"create_time"', self.source)
+        self.assertIn("SBERKASSA_REQUIRED_FIELDS=rate,back_rate,create_time", self.source)
         self.assertIn("DEADLINE_SECONDS = 300", self.source)
         self.assertIn("build_page_selected_offer_quote", self.source)
         self.assertIn("SBERKASSA_CAPTURE_COMPLETE", self.source)
@@ -70,7 +72,8 @@ class SberkassaProbeTests(unittest.TestCase):
         self.assertIsNone(records[0]["back_rate"])
         self.assertEqual(records[1]["back_rate"], "1")
         self.assertEqual(records[-1]["back_rate"], "24")
-        self.assertEqual(set(records[0]), {"back_rate", "create_time"})
+        self.assertEqual(set(records[0]), {"rate", "back_rate", "create_time"})
+        self.assertIsNone(records[0]["rate"])
 
 
 if __name__ == "__main__":
