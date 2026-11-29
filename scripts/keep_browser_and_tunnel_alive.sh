@@ -631,7 +631,7 @@ BROWSER_LOG_LINES=0
 # Initialize it so the shared legacy status checks remain safe under set -u.
 STATUS=""
 echo "BROWSER_DIAGNOSTIC_STREAM=STARTED"
-for i in $(seq 1 900); do
+for i in $(seq 1 1020); do
   if [ "$TARGET" = "all" ]; then
     MS_STATUS="$(cat /tmp/money-storage-status 2>/dev/null || echo WAITING)"
     SS_STATUS="$(cat /tmp/sberkassa-sell-status 2>/dev/null || echo WAITING)"
@@ -648,12 +648,34 @@ for i in $(seq 1 900); do
       grep -hE '^(OFFERS_READ_OK|SBERKASSA_CAPTURE_|SBERKASSA_EXCHANGE_INSPECTION_COMPLETE=|SBERKASSA_EXCHANGE_DISPLAYED_RATE=|SBERKASSA_SESSION=|SBERKASSA_SESSION_AUTHENTICATED=)' /tmp/money-storage-browser.log /tmp/sberkassa-sell-browser.log /tmp/sberkassa-exchange-browser.log | tail -n 160 || true
       exit 0
     fi
-    case "$MS_STATUS" in OFFERS_READ_FAILED|AUTH_REQUIRED|AUTH_TIMEOUT) echo "MONEY_STORAGE_TAB_FAILED=$MS_STATUS"; cat /tmp/money-storage-browser.log; exit 1;; esac
-    case "$SS_STATUS" in SBERKASSA_CAPTURE_FAILED|SBERKASSA_CAPTURE_TIMEOUT|AUTH_TIMEOUT) echo "SBERKASSA_SELL_TAB_FAILED=$SS_STATUS"; cat /tmp/sberkassa-sell-browser.log; exit 1;; esac
-    case "$SX_STATUS" in SBERKASSA_EXCHANGE_AUTH_TIMEOUT|SBERKASSA_EXCHANGE_SESSION_EXPIRED|SBERKASSA_EXCHANGE_SELECTION_TIMEOUT) echo "SBERKASSA_EXCHANGE_TAB_FAILED=$SX_STATUS"; cat /tmp/sberkassa-exchange-browser.log; exit 1;; esac
-    if ! kill -0 "$MONEY_PID" 2>/dev/null && [ "$MS_STATUS" != "OFFERS_READ_OK" ]; then cat /tmp/money-storage-browser.log; exit 1; fi
-    if ! kill -0 "$SBERKASSA_SELL_PID" 2>/dev/null && [ "$SS_STATUS" != "SBERKASSA_CAPTURE_COMPLETE" ]; then cat /tmp/sberkassa-sell-browser.log; exit 1; fi
-    if ! kill -0 "$SBERKASSA_EXCHANGE_PID" 2>/dev/null && [ "$SX_STATUS" != "SBERKASSA_EXCHANGE_INSPECTION_COMPLETE" ]; then cat /tmp/sberkassa-exchange-browser.log; exit 1; fi
+    # A failure in one tab must not terminate the shared browser while
+    # another protected tab is still waiting for the user's manual E-ID login.
+    # Wait for every collector to reach a terminal state, then report failures.
+    if ! kill -0 "$MONEY_PID" 2>/dev/null && [ "$MS_STATUS" = "WAITING" ]; then MS_STATUS="MONEY_STORAGE_PROCESS_EXITED"; fi
+    if ! kill -0 "$SBERKASSA_SELL_PID" 2>/dev/null && [ "$SS_STATUS" = "WAITING" ]; then SS_STATUS="SBERKASSA_PROCESS_EXITED"; fi
+    if ! kill -0 "$SBERKASSA_EXCHANGE_PID" 2>/dev/null && [ "$SX_STATUS" = "WAITING" ]; then SX_STATUS="SBERKASSA_EXCHANGE_PROCESS_EXITED"; fi
+    MS_TERMINAL=0; SS_TERMINAL=0; SX_TERMINAL=0
+    case "$MS_STATUS" in OFFERS_READ_OK|OFFERS_READ_FAILED|AUTH_REQUIRED|AUTH_TIMEOUT|MONEY_STORAGE_RETURN_TIMEOUT|MONEY_STORAGE_PROCESS_EXITED) MS_TERMINAL=1;; esac
+    case "$SS_STATUS" in SBERKASSA_CAPTURE_COMPLETE|SBERKASSA_CAPTURE_FAILED|SBERKASSA_CAPTURE_TIMEOUT|AUTH_TIMEOUT|SBERKASSA_PROCESS_EXITED) SS_TERMINAL=1;; esac
+    case "$SX_STATUS" in SBERKASSA_EXCHANGE_INSPECTION_COMPLETE|SBERKASSA_EXCHANGE_AUTH_TIMEOUT|SBERKASSA_EXCHANGE_SESSION_EXPIRED|SBERKASSA_EXCHANGE_SELECTION_TIMEOUT|SBERKASSA_EXCHANGE_PROCESS_EXITED) SX_TERMINAL=1;; esac
+    if [ "$MS_TERMINAL" = "1" ] && [ "$SS_TERMINAL" = "1" ] && [ "$SX_TERMINAL" = "1" ]; then
+      echo "SHARED_BROWSER_ALL_COLLECTORS_TERMINAL=YES"
+      echo "SHARED_BROWSER_FINAL_STATUS money_storage=$MS_STATUS sberkassa_deals=$SS_STATUS sberkassa_exchange=$SX_STATUS"
+      grep -hE '^(OFFERS_READ_|SBERKASSA_CAPTURE_|SBERKASSA_SESSION=|SBERKASSA_SESSION_AUTHENTICATED=|SBERKASSA_EXCHANGE_)' /tmp/money-storage-browser.log /tmp/sberkassa-sell-browser.log /tmp/sberkassa-exchange-browser.log | tail -n 180 || true
+      if [ "$MS_STATUS" = "OFFERS_READ_OK" ] && [ "$SS_STATUS" = "SBERKASSA_CAPTURE_COMPLETE" ] && [ "$SX_STATUS" = "SBERKASSA_EXCHANGE_INSPECTION_COMPLETE" ]; then
+        printf '%s\\n' money_storage sberkassa_deals sberkassa_exchange > session-authenticated.txt
+        cp session-authenticated.txt shared-session-authenticated-tabs.txt
+        printf '%s\\n' ALL_THREE_TABS_AUTHENTICATED > /tmp/shared-browser-auth-status
+        echo "SHARED_PROFILE_AUTHENTICATION_MARKERS=ALL_THREE_VERIFIED"
+        exit 0
+      fi
+      echo "SHARED_BROWSER_FAILURES_RECORDED=YES"
+      if [ -f sberkassa-diagnostic-report.json ]; then
+        echo "SBERKASSA_DIAGNOSTIC_REPORT:"
+        cat sberkassa-diagnostic-report.json
+      fi
+      exit 1
+    fi
   elif [ "$TARGET" = "browser_tabs_only" ] || [ "$TARGET" = "auth_only" ]; then
     if [ "$TARGET" = "auth_only" ]; then
       AUTH_STATUS="$(cat /tmp/shared-browser-auth-status 2>/dev/null || echo WAITING_FOR_AUTH)"
