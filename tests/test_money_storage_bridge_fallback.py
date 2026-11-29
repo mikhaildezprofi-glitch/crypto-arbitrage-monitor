@@ -115,7 +115,7 @@ class MoneyStorageBridgeFallbackTests(unittest.TestCase):
         self.assertIn("decoded = json.loads(body)", source)
         self.assertIn("PAGE_REQUEST host=storage.money path=%s", source)
         self.assertIn("PAGE_RESPONSE path=%s status=%s", source)
-        self.assertIn('source == "ECR" and target == "USDT"', source)
+        self.assertIn('source == "USDT" and target == "ECR"', source)
         self.assertIn('STATUS_FILE.write_text("FORM_INSPECTION_COMPLETE"', source)
         self.assertIn("if RETURN_ONLY or SESSION_CHECK or FORM_INSPECTION:", source)
         self.assertIn("if not SESSION_CHECK and not RETURN_ONLY and not FORM_INSPECTION:", source)
