@@ -157,6 +157,27 @@ class MoneyStorageOfferFreshnessTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "no offers"):
             confirm_offer_freshness([], collected_at=self.now)
 
+    def test_empty_target_pair_reports_only_sanitized_response_shape(self):
+        payload = {
+            "result": "ok",
+            "data": [{
+                "src_currency": "CNY",
+                "dst_currency": "ECR",
+                "create_time": 1234567890,
+                "private_note": "must-not-appear-in-diagnostic",
+            }],
+            "private_top_level": "also-must-not-appear",
+        }
+        with self.assertRaises(ValueError) as raised:
+            parse_authenticated_payload(payload, observed_at=self.now)
+        message = str(raised.exception)
+        self.assertIn('"data_count": 1', message)
+        self.assertIn('"currency_pair_counts": {"CNY/ECR": 1}', message)
+        self.assertIn('"create_time_present_count": 1', message)
+        self.assertIn('"private_note"', message)
+        self.assertNotIn("must-not-appear-in-diagnostic", message)
+        self.assertNotIn("also-must-not-appear", message)
+
     def test_payload_uses_collection_time_for_quote_and_newest_offer_for_freshness(self):
         created = self.now - timedelta(minutes=5)
         payload = {"result": "ok", "data": [raw_offer(created, "0.25"), raw_offer(created - timedelta(minutes=20), "0.35")]}
