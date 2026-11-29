@@ -132,9 +132,11 @@ def main() -> int:
                         continue
                     observer = NavigationObserver(targets[0])
                     observer.command("Page.enable")
-                    # Reassert the protected route in the same authenticated
-                    # browser profile; any E-ID challenge remains user-operated.
-                    observer.command("Page.navigate", {"url": TARGET_URL})
+                    # Start at the protected route only when Chromium has not
+                    # already followed its redirect to the E-ID provider.
+                    current_host = (urlparse(observer.current_url).hostname or "").lower()
+                    if current_host == "sberkassa.site":
+                        observer.command("Page.navigate", {"url": TARGET_URL})
                     print("SBERKASSA_AUTH_TAB_ATTACHED=YES", flush=True)
                     continue
 
