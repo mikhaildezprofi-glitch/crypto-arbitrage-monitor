@@ -157,7 +157,7 @@ def build_erub_rub_offer_quote(
     collected_at = collected_at.astimezone(timezone.utc)
     cutoff = collected_at - FRESHNESS_WINDOW
 
-    matching = [row for row in _offer_rows(payload) if _direction_matches(row)]
+    matching = list(_offer_rows(payload))
     fresh_times = [
         created
         for row in matching
