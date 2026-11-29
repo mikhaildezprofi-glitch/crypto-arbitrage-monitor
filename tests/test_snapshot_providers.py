@@ -9,6 +9,7 @@ from arbitrage_monitor.providers.money_storage import MoneyStorageSnapshotQuoteP
 from arbitrage_monitor.providers.sberkassa import (
     SberkassaSnapshotQuoteProvider,
     SberkassaExchangeSnapshotQuoteProvider,
+    extract_erub_rub_offer_records,
 )
 
 
@@ -16,6 +17,23 @@ NOW = datetime.now(timezone.utc)
 
 
 class SnapshotProviderTests(unittest.TestCase):
+    def test_sberkassa_extractor_preserves_both_original_rate_fields_and_creation_time(self):
+        payload = {
+            "data": [{
+                "back_rate": "28.8",
+                "rate": "0.03472222",
+                "create_time": "1795968000",
+            }]
+        }
+        self.assertEqual(
+            extract_erub_rub_offer_records(payload),
+            [{
+                "back_rate": "28.8",
+                "rate": "0.03472222",
+                "create_time": "1795968000",
+            }],
+        )
+
     def write_json(self, directory, name, payload):
         path = Path(directory) / name
         path.write_text(json.dumps(payload), encoding="utf-8")
