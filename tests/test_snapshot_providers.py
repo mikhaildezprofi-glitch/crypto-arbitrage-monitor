@@ -109,9 +109,9 @@ class SnapshotProviderTests(unittest.TestCase):
         self.assertEqual(quote.rate, Decimal("26.0"))
         self.assertEqual(quote.observed_at, NOW)
 
-    def test_sberkassa_snapshot_accepts_reversed_page_filter_direction(self):
+    def test_sberkassa_snapshot_ignores_page_filter_currency_pair(self):
         with tempfile.TemporaryDirectory() as directory:
-            path = self.write_json(directory, "sber.json", self.sber_snapshot(request_from="RUB", request_to="ERUB"))
+            path = self.write_json(directory, "sber.json", self.sber_snapshot(request_from="USD", request_to="EUR"))
             quote = SberkassaSnapshotQuoteProvider(path).fetch_quote()
             self.assertEqual(quote.rate, Decimal("26.0"))
 
