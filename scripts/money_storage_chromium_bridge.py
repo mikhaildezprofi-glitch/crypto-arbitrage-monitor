@@ -823,7 +823,7 @@ def main() -> int:
                         current_url, status=document_status, title=title, body=body
                     )
                     and cdp.offer_json_status == 200
-                    and "курс" in body.lower() and "usdt" in body.lower() and "ecr" in body.lower()
+                    and "курс:" in body.lower() and "usdt" in body.lower() and "ecr" in body.lower()
                 ):
                     print("MONEY_STORAGE_PAGE_DATA_VISIBLE=YES course=YES currencies=USDT/ECR", flush=True)
                     Path(os.environ["GITHUB_WORKSPACE"], "money-storage-profile-ready.txt").write_text(
@@ -891,7 +891,7 @@ def main() -> int:
                         current_url, status=document_status, title=title, body=body
                     )
                     and cdp.offer_json_status == 200
-                    and "курс" in body.lower() and "usdt" in body.lower() and "ecr" in body.lower()
+                    and "курс:" in body.lower() and "usdt" in body.lower() and "ecr" in body.lower()
                 ):
                     print("MONEY_STORAGE_PAGE_DATA_VISIBLE=YES course=YES currencies=USDT/ECR", flush=True)
                     STATUS_FILE.write_text("SESSION_AUTHENTICATED", encoding="utf-8")
