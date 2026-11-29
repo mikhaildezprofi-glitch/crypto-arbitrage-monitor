@@ -21,6 +21,29 @@ import websocket
 DEBUG_ENDPOINT = "http://127.0.0.1:9222/json/list"
 TARGET_URL = "https://sberkassa.site/exchange"
 STATUS_FILE = Path(os.environ.get("SBERKASSA_EXCHANGE_STATUS_FILE", "/tmp/eid-auth-status"))
+DIAGNOSTIC_FILE = Path(os.environ.get(
+    "SBERKASSA_EXCHANGE_DIAGNOSTIC_FILE", "sberkassa-exchange-diagnostic-report.json"
+))
+
+
+def write_diagnostic_report(status: str, phase: str, reason: str, details: dict | None = None) -> None:
+    payload = {
+        "schema_version": 1,
+        "source": "sberkassa.site",
+        "page": "/exchange",
+        "read_only": True,
+        "captured_at_utc": datetime.now(timezone.utc).isoformat(),
+        "status": status,
+        "phase": phase,
+        "reason": reason,
+        "details": details or {},
+    }
+    DIAGNOSTIC_FILE.write_text(
+        json.dumps(payload, ensure_ascii=False, indent=2) + "\\n",
+        encoding="utf-8",
+    )
+    print("SBERKASSA_EXCHANGE_DIAGNOSTIC_REPORT_WRITTEN=" + str(DIAGNOSTIC_FILE), flush=True)
+
 MAX_BODY_BYTES = 1_000_000
 SAFE_KEYS = re.compile(
     r"^(rate|back_rate|exchange_rate|buy_rate|sell_rate|rate_value|price|"
@@ -339,10 +362,15 @@ def main() -> int:
 
         if not authenticated:
             STATUS_FILE.write_text("SBERKASSA_EXCHANGE_AUTH_TIMEOUT", encoding="utf-8")
+            write_diagnostic_report(
+                "AUTH_REQUIRED", "authentication", "manual_login_or_eid_not_completed",
+                {"manual_login_required": True, "browser_kept_open_during_wait": True},
+            )
             print("SBERKASSA_EXCHANGE_AUTH_REQUIRED_OR_PAGE_UNAVAILABLE=YES", flush=True)
             return 1
 
         Path("session-authenticated.txt").write_text("sberkassa\n", encoding="utf-8")
+        STATUS_FILE.write_text("SBERKASSA_EXCHANGE_SESSION_AUTHENTICATED", encoding="utf-8")
         print("SBERKASSA_EXCHANGE_SESSION=AUTHENTICATED", flush=True)
 
         # Automatically select RUB -> USDT using only the two currency dropdowns.
@@ -795,6 +823,15 @@ def main() -> int:
         if selection.get("selection_confirmed") is not True:
             save_dom_diagnostic("automatic_currency_selection_failed")
             STATUS_FILE.write_text("SBERKASSA_EXCHANGE_SELECTION_TIMEOUT", encoding="utf-8")
+            write_diagnostic_report(
+                "SBERKASSA_EXCHANGE_SELECTION_TIMEOUT", "currency_selection",
+                "could_not_confirm_rub_usdt_pair_from_visible_controls",
+                {
+                    "from_selected": selection.get("from_selection", {}),
+                    "to_selected": selection.get("to_selection", {}),
+                    "dom_diagnostic": "sberkassa-exchange-dom-diagnostic.json",
+                },
+            )
             print("SBERKASSA_EXCHANGE_SELECTION_TIMEOUT=YES", flush=True)
             return 1
         # Re-read the visible pair and rate immediately before persisting the quote.
@@ -809,6 +846,11 @@ def main() -> int:
                 or final_pair != {"from": "RUB", "to": "USDT"}
                 or not is_numeric_rate(final_rate_text)):
             STATUS_FILE.write_text("SBERKASSA_EXCHANGE_RATE_NOT_NUMERIC_OR_PAIR_CHANGED", encoding="utf-8")
+            write_diagnostic_report(
+                "SBERKASSA_EXCHANGE_RATE_VALIDATION_FAILED", "rate_validation",
+                "visible_pair_changed_or_rate_not_numeric",
+                {"expected_pair": {"from": "RUB", "to": "USDT"}, "rate_numeric": False},
+            )
             print("SBERKASSA_EXCHANGE_RATE_VALIDATION_FAILED=YES", flush=True)
             return 1
         selection.update({
