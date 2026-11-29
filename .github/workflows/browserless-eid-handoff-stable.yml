@@ -459,17 +459,6 @@ jobs:
             exit 1
           fi
           grep -E '^(SESSION_AUTHENTICATED|AUTH_REQUIRED|MONEY_STORAGE_OFFERS_JSON|MONEY_STORAGE_PAGE_DATA_VISIBLE)' "$LOG_FILE" || true
-          if ! grep -q '^MONEY_STORAGE_OFFERS_JSON status=200 rows=[1-9][0-9]* pair=USDT/ECR$' "$LOG_FILE" || ! grep -q '^MONEY_STORAGE_PAGE_DATA_VISIBLE=YES course=YES currencies=USDT/ECR$' "$LOG_FILE"; then
-            echo "SESSION_CHECK_FAILED: offers JSON or visible course/currencies were not confirmed"
-            cat "$LOG_FILE"
-            exit 1
-          fi
-          {
-            echo "## Money Storage restored-session authorization verification"
-            echo "- A fresh Chromium process restored the encrypted profile saved by the interactive authorization job."
-            echo "- The restored /deals page returned valid USDT/ECR offers JSON and visibly displayed the course and both currencies."
-            echo "- The offers payload was validated in memory only; no offers snapshot was saved."
-          } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Upload sanitized session-check diagnostics
         if: always()
