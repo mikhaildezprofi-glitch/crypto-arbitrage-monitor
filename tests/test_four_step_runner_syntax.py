@@ -100,6 +100,27 @@ class FourStepRunnerSyntaxTests(unittest.TestCase):
         self.assertIn("for attempt in 1; do", workflow)
         self.assertIn("SESSION_CHECK_RESULT=1_OF_1_SUCCESS", workflow)
 
+    def test_sberkassa_manual_auth_keeps_browser_open_and_emits_failure_report(self):
+        root = Path(__file__).resolve().parents[1]
+        probe_path = root / "scripts" / "sberkassa_chromium_probe.py"
+        probe = probe_path.read_text(encoding="utf-8")
+        compile(probe, str(probe_path), "exec")
+        self.assertIn('auth_deadline = time.monotonic() + 120 if noninteractive else None', probe)
+        self.assertIn('SBERKASSA_AUTH_MODE=MANUAL_HANDOFF_WAIT', probe)
+        self.assertIn('write_diagnostic_report(', probe)
+        self.assertIn('expected_public_deals_request_or_records_missing', probe)
+        self.assertIn('unhandled_probe_exception', probe)
+
+        browser = (root / "scripts" / "keep_browser_and_tunnel_alive.sh").read_text(encoding="utf-8")
+        self.assertIn('SHARED_BROWSER_ALL_COLLECTORS_TERMINAL=YES', browser)
+        self.assertIn('SHARED_BROWSER_FAILURES_RECORDED=YES', browser)
+        self.assertIn('Wait for every collector to reach a terminal state', browser)
+        self.assertIn('for i in $(seq 1 1020); do', browser)
+
+        workflow = (root / ".github" / "workflows" / "browserless-eid-handoff-stable.yml").read_text(encoding="utf-8")
+        self.assertIn("name: Publish Sberkassa failure diagnostics", workflow)
+        self.assertIn("path: sberkassa-diagnostic-report.json", workflow)
+
 
 
 if __name__ == "__main__":
