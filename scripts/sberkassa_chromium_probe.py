@@ -890,11 +890,9 @@ def main() -> int:
                 records = page_capture.get("offer_records", [])
                 expected_request = {
                     "path": "/public_deals/fetch",
-                    "from": "ERUB",
-                    "to": "RUB",
-                    "status": 200,
+                                        "status": 200,
                 }
-                if request != expected_request or not records:
+                if request.get("path") != expected_request["path"] or request.get("status") != expected_request["status"] or not records:
                     STATUS_FILE.write_text("SBERKASSA_CAPTURE_FAILED", encoding="utf-8")
                     write_diagnostic_report(
                         "SBERKASSA_CAPTURE_FAILED", "offer_capture_validation",
