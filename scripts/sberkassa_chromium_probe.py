@@ -915,8 +915,6 @@ def main() -> int:
                     return 1
                 normalized_offers = [
                     {
-                        "from_currency": "ERUB",
-                        "to_currency": "RUB",
                         "back_rate": row.get("back_rate"),
                         "create_time": row.get("create_time"),
                     }
@@ -974,7 +972,6 @@ def main() -> int:
                             "source_inventory": page_source_inventory.get("deals_everyone_offers", {}),
                             **page_capture,
                             "quote_validation": {
-                                "direction": request.get("from", "") + "->" + request.get("to", ""),
                                 "rate_field": "back_rate",
                                 "offer_count": quote.matching_offer_count,
                                 "averaged_offer_count": quote.selected_offer_count,
@@ -989,7 +986,7 @@ def main() -> int:
                         "The restored authenticated profile is tested first; manual E-ID is needed only when the session is no longer valid",
                         "Only the user-specified /deals#tab-3 page is opened; /exchange is never visited",
                         "Search includes JSON XHR/fetch responses, WebSocket/EventSource JSON frames, embedded JSON state, selected window state stores, DOM data attributes, numeric rate inputs, script paths, resource timing, and response cache metadata",
-                        "Only whitelisted numeric quote/time fields and currency/direction identifiers are retained; no raw stream frames, raw response bodies, or arbitrary page state is published",
+                        "Only whitelisted numeric quote/time fields are retained; no raw stream frames, raw response bodies, or arbitrary page state is published",
                         "No exchange rate is inferred from an unverified field",
                         "No raw response body, offer amounts, commissions, volumes, reserves, liquidity, or authentication material is published",
                         "DOM time metadata and allowlisted HTTP freshness/cache headers are diagnostic candidates only; they are not accepted as quote freshness until validated against a successful refresh",
@@ -1003,7 +1000,7 @@ def main() -> int:
                     summary.write("\n## Sberkassa read-only page inspection\n")
                     summary.write("- The restored session was reused, or the user completed E-ID manually when required.\n")
                     summary.write("- Only https://sberkassa.site/deals#tab-3 was inspected in the shared Chromium profile.\n")
-                    summary.write("- Captured the public-deals response in its displayed direction; every card back_rate is retained.\n")
+                    summary.write("- Captured all cards from /deals#tab-3 without checking the selected currency filter.\n")
                     summary.write(f"- Validated the arithmetic mean of the first 20 back_rate values: {quote.rate}.\n")
                     summary.write(f"- Freshness confirmed from server create_time: {freshest_age:.1f} seconds.\n")
                     summary.write("- No raw response body, cookies, session tokens, authorization headers, or offer amounts were published.\n")
