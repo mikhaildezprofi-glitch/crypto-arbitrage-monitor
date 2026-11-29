@@ -33,8 +33,11 @@ def page_targets() -> list[dict]:
         item for item in items
         if item.get("type") == "page"
         and item.get("webSocketDebuggerUrl")
-        and urlparse(str(item.get("url", ""))).hostname == "sberkassa.site"
-        and urlparse(str(item.get("url", ""))).path.rstrip("/") == "/deals"
+        and (
+            urlparse(str(item.get("url", ""))).hostname == "sberkassa.site"
+            or str(urlparse(str(item.get("url", ""))).hostname or "").endswith(".e-id.cards")
+            or urlparse(str(item.get("url", ""))).hostname == "e-id.cards"
+        )
     ]
 
 
@@ -117,6 +120,7 @@ def main() -> int:
     deadline = time.monotonic() + AUTH_TIMEOUT_SECONDS
     observer = None
     eid_seen = False
+    callback_navigation_started = False
     stable_since = None
     try:
         while time.monotonic() < deadline:
@@ -142,6 +146,13 @@ def main() -> int:
                         print("SBERKASSA_EID_HANDOFF=MANUAL_ACTION_REQUIRED", flush=True)
                     eid_seen = True
                     stable_since = None
+                    continue
+
+                if eid_seen and host == "sberkassa.site" and not is_sberkassa_deals(observer.current_url):
+                    if not callback_navigation_started:
+                        callback_navigation_started = True
+                        observer.command("Page.navigate", {"url": TARGET_URL})
+                        print("SBERKASSA_POST_EID_RETURN_TO_DEALS=STARTED", flush=True)
                     continue
 
                 if eid_seen and is_sberkassa_deals(observer.current_url):
