@@ -644,7 +644,6 @@ def main() -> int:
                 and auth_url.path.rstrip("/") == "/deals"
                 and auth_url.fragment == "tab-3"
             )
-            deals_body = str(auth_state.get("body", "")).lower()
             deals_capture_seen = page_offer_batch_ready(cdp.capture["deals_everyone_offers"])
             if is_deals_landing and deals_capture_seen:
                 session_ready = True
