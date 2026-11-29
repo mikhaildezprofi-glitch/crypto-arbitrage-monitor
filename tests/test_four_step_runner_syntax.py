@@ -116,6 +116,8 @@ class FourStepRunnerSyntaxTests(unittest.TestCase):
         self.assertIn('SHARED_BROWSER_FAILURES_RECORDED=YES', browser)
         self.assertIn('Wait for every collector to reach a terminal state', browser)
         self.assertIn('for i in $(seq 1 900); do', browser)
+        self.assertIn('manual_login_not_completed_within_30_minute_browser_window', browser)
+        self.assertIn('SBERKASSA_DIAGNOSTIC_REPORT_WRITTEN=sberkassa-diagnostic-report.json', browser)
 
         workflow = (root / ".github" / "workflows" / "browserless-eid-handoff-stable.yml").read_text(encoding="utf-8")
         self.assertIn("name: Publish Sberkassa failure diagnostics", workflow)
