@@ -31,10 +31,27 @@ class SberkassaProbeSyntaxTests(unittest.TestCase):
         project_root = Path(__file__).resolve().parents[1]
         workflow = (project_root / ".github" / "workflows" / "browserless-eid-handoff-stable.yml").read_text(encoding="utf-8")
         self.assertIn('CHROMIUM_START_URL="https://sberkassa.site/login"', workflow)
-        self.assertIn('BRIDGE_SCRIPT="scripts/sberkassa_chromium_probe.py"', workflow)
+        self.assertIn('BRIDGE_SCRIPT="scripts/sberkassa_auth_and_collect.py"', workflow)
         self.assertIn('CHROMIUM_START_URL="https://storage.money/account"', workflow)
         self.assertIn('name: sberkassa-current-inspection', workflow)
         self.assertIn('path: sberkassa-current-inspection.json', workflow)
+
+    def test_auth_only_file_is_an_exact_copy_of_the_archived_reference(self):
+        project_root = Path(__file__).resolve().parents[1]
+        auth_file = project_root / "scripts" / "sberkassa_auth_only.py"
+        archived_file = project_root / "archive" / "sberkassa_auth_only.py"
+        self.assertEqual(auth_file.read_bytes(), archived_file.read_bytes())
+
+    def test_api_collector_uses_cdp_network_only(self):
+        project_root = Path(__file__).resolve().parents[1]
+        collector = (project_root / "scripts" / "sberkassa_api_collector.py").read_text(encoding="utf-8")
+        self.assertIn('Network.getResponseBody', collector)
+        self.assertIn('/public_deals/fetch', collector)
+        self.assertIn('back_rate', collector)
+        self.assertIn('create_time', collector)
+        self.assertNotIn('Runtime.evaluate', collector)
+        self.assertNotIn('IndexedDB', collector)
+        self.assertNotIn('Cache Storage', collector)
 
 
 if __name__ == "__main__":
