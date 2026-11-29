@@ -447,6 +447,8 @@ elif [ "$TARGET" = "auth_only" ]; then
   BRIDGE_PID=$!
 elif [ "$TARGET" = "discovery_only" ]; then
   python3 scripts/protected_pages_discovery.py >/tmp/discovery-browser.log 2>&1 &
+elif [ "$TARGET" = "money_storage_auth" ]; then
+  MONEY_STORAGE_AUTH_ONLY=1 python3 "$BRIDGE_SCRIPT" >/tmp/eid-browser.log 2>&1 &
 elif [ "$TARGET" = "money_storage" ] && [ "$INSPECT_CURRENCY_FORM" = "true" ]; then
   MONEY_STORAGE_FORM_INSPECTION=1 python3 "$BRIDGE_SCRIPT" >/tmp/eid-browser.log 2>&1 &
 elif [ "$TARGET" = "sberkassa" ] && [ "$COLLECTION_EVENT_NAME" = "push" ]; then
@@ -763,8 +765,8 @@ for i in $(seq 1 900); do
     grep -E "^(PAGE_DIAG deals_form=|PAGE_REQUEST |FORM_INSPECTION_READY)" /tmp/eid-browser.log | tail -n 120 || true
     exit 0
   fi
-  if [ "$TARGET" != "all" ] && { [ "$STATUS" = "MONEY_STORAGE_RETURNED" ] || [ "$STATUS" = "MONEY_STORAGE_SESSION_CANDIDATE" ]; }; then
-    echo "Money Storage profile handoff milestone completed: $STATUS"
+  if [ "$TARGET" != "all" ] && { [ "$STATUS" = "MONEY_STORAGE_RETURNED" ] || [ "$STATUS" = "MONEY_STORAGE_SESSION_CANDIDATE" ] || [ "$STATUS" = "AUTHENTICATED" ]; }; then
+    echo "Money Storage authorization milestone completed: $STATUS"
     grep -E '^(EID_STATE=|CLOUDFLARE_STATE=|NAV=|PAGE_DIAG deals_form=|PAGE_REQUEST |FORM_INSPECTION_READY|MONEY_STORAGE_RETURNED |MONEY_STORAGE_SESSION_CANDIDATE )' /tmp/eid-browser.log | tail -n 120 || true
     exit 0
   fi
