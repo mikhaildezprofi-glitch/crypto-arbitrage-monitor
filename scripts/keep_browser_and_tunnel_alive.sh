@@ -222,6 +222,12 @@ if [ "$TARGET" = "all" ] || [ "$TARGET" = "browser_tabs_only" ] || [ "$TARGET" =
   CHROMIUM_START_URL="https://sberkassa.site/exchange"
   EXTRA_START_URLS=("https://sberkassa.site/deals#tab-3" "https://storage.money/deals#tab-3")
   BRIDGE_SCRIPT="all"
+elif [ "$TARGET" = "sberkassa_all" ]; then
+  # Run both Sberkassa read-only collectors in one Chromium profile and two tabs.
+  # Money Storage is deliberately excluded from this target.
+  CHROMIUM_START_URL="https://sberkassa.site/exchange"
+  EXTRA_START_URLS=("https://sberkassa.site/deals#tab-3")
+  BRIDGE_SCRIPT="sberkassa_all"
 elif [ "$TARGET" = "sberkassa" ]; then
   # Existing ERUB -> RUB deals collector. Keep its scope unchanged.
   CHROMIUM_START_URL="about:blank"
@@ -256,7 +262,7 @@ for lock_name in SingletonLock SingletonCookie SingletonSocket; do
 done
 
 CHROMIUM_START_ARGS=("$CHROMIUM_START_URL")
-if [ "$TARGET" = "all" ] || [ "$TARGET" = "browser_tabs_only" ] || [ "$TARGET" = "auth_only" ] || [ "$TARGET" = "discovery_only" ]; then
+if [ "$TARGET" = "all" ] || [ "$TARGET" = "browser_tabs_only" ] || [ "$TARGET" = "auth_only" ] || [ "$TARGET" = "discovery_only" ] || [ "$TARGET" = "sberkassa_all" ]; then
   # Reopen the exact protected routes on every runner. Authentication is
   # carried by the encrypted Chromium profile; browser tab restore files
   # are not required and may not exist on headless CI runners.
@@ -264,7 +270,11 @@ if [ "$TARGET" = "all" ] || [ "$TARGET" = "browser_tabs_only" ] || [ "$TARGET" =
   if [ "${CHROMIUM_PROFILE_RESTORED:-0}" = "1" ]; then
     echo "CHROMIUM_PROFILE_RESTORED=YES; OPENING_PROTECTED_ROUTES=YES"
   else
-    echo "CHROMIUM_SESSION_RESTORE=FIRST_RUN_OPEN_THREE_TABS"
+    if [ "$TARGET" = "sberkassa_all" ]; then
+      echo "CHROMIUM_SESSION_RESTORE=FIRST_RUN_OPEN_TWO_SBERKASSA_TABS"
+    else
+      echo "CHROMIUM_SESSION_RESTORE=FIRST_RUN_OPEN_THREE_TABS"
+    fi
   fi
 fi
 # Start Chromium in a dedicated process group so all renderer/GPU children
@@ -303,20 +313,26 @@ if [ -z "$CDP_READY" ]; then
 fi
 echo "STANDALONE_CHROMIUM_HEALTHCHECK=OK"
 
-if [ "$TARGET" = "all" ] || [ "$TARGET" = "browser_tabs_only" ] || [ "$TARGET" = "auth_only" ] || [ "$TARGET" = "discovery_only" ]; then
+if [ "$TARGET" = "all" ] || [ "$TARGET" = "browser_tabs_only" ] || [ "$TARGET" = "auth_only" ] || [ "$TARGET" = "discovery_only" ] || [ "$TARGET" = "sberkassa_all" ]; then
   # Reuse Chromium's existing startup pages whenever possible. Never close every
 # page target: doing so can make Chromium exit and drop the CDP listener.
-# Extra restored pages are closed only after all three required targets exist.
+# Extra restored pages are closed only after all required targets exist.
 python3 - <<'PY'
-import json, time, urllib.request
+import json, os, time, urllib.request
 from urllib.parse import quote, urlparse
 
 base = "http://127.0.0.1:9222"
-urls = [
-    "https://sberkassa.site/exchange",
-    "https://sberkassa.site/deals#tab-3",
-    "https://storage.money/deals#tab-3",
-]
+if os.environ.get("TARGET") == "sberkassa_all":
+    urls = [
+        "https://sberkassa.site/exchange",
+        "https://sberkassa.site/deals#tab-3",
+    ]
+else:
+    urls = [
+        "https://sberkassa.site/exchange",
+        "https://sberkassa.site/deals#tab-3",
+        "https://storage.money/deals#tab-3",
+    ]
 
 def pages():
     with urllib.request.urlopen(base + "/json/list", timeout=5) as response:
@@ -372,9 +388,10 @@ for url in urls:
 
     targets[url] = target_id
 
-# Validate all three destinations before closing any unrelated restored tabs.
+# Validate every required destination before closing unrelated restored tabs.
 live = {page["id"]: page for page in pages()}
-if len(set(targets.values())) != 3 or not set(targets.values()).issubset(live):
+expected_count = 2 if os.environ.get("TARGET") == "sberkassa_all" else 3
+if len(set(targets.values())) != expected_count or not set(targets.values()).issubset(live):
     raise SystemExit("STARTUP_TAB_TARGET_IDS_NOT_UNIQUE_OR_MISSING")
 
 for url, target_id in targets.items():
@@ -410,14 +427,25 @@ with urllib.request.urlopen(base + "/json/version", timeout=5) as response:
 with open("/tmp/shared-browser-targets.json", "w", encoding="utf-8") as handle:
     json.dump(targets, handle)
 
-print("SHARED_CHROMIUM_THREE_TARGET_TABS=VERIFIED")
-print("SHARED_CHROMIUM_DISTINCT_TARGET_IDS=3")
+print(f"SHARED_CHROMIUM_TARGET_TABS=VERIFIED count={expected_count}")
+print(f"SHARED_CHROMIUM_DISTINCT_TARGET_IDS={expected_count}")
 print("SHARED_CHROMIUM_CDP_AFTER_TAB_SETUP=HEALTHY")
 PY
 fi
 
-# All three collectors attach to separate tabs in this one Chromium process.
-if [ "$TARGET" = "all" ]; then
+# Collectors attach to separate tabs in one Chromium process and share one provider profile.
+if [ "$TARGET" = "sberkassa_all" ]; then
+  SBERKASSA_STATUS_FILE=/tmp/sberkassa-sell-status \
+    python3 scripts/sberkassa_chromium_probe.py >/tmp/sberkassa-sell-browser.log 2>&1 &
+  SBERKASSA_SELL_PID=$!
+  SBERKASSA_EXCHANGE_STATUS_FILE=/tmp/sberkassa-exchange-status \
+    python3 scripts/sberkassa_exchange_chromium_probe.py >/tmp/sberkassa-exchange-browser.log 2>&1 &
+  SBERKASSA_EXCHANGE_PID=$!
+  BRIDGE_PID="$SBERKASSA_SELL_PID $SBERKASSA_EXCHANGE_PID"
+  echo "CHROMIUM_SINGLE_PROCESS=YES PID=$BROWSER_PID"
+  echo "CHROMIUM_SHARED_PROFILE=SBERKASSA_ONLY"
+  echo "CHROMIUM_EXPECTED_TABS=2"
+elif [ "$TARGET" = "all" ]; then
   MONEY_STORAGE_STATUS_FILE=/tmp/money-storage-status \
     python3 scripts/money_storage_chromium_bridge.py >/tmp/money-storage-browser.log 2>&1 &
   MONEY_PID=$!
@@ -472,7 +500,7 @@ TUNNEL_PID=""
 cleanup_all() {
   local shutdown_failed=0
   # Stop each collector independently and preserve its own status/log result.
-  if [ "$TARGET" = "all" ] || { [ "$TARGET" = "auth_only" ] && [ "${AUTH_COLLECTIONS_STARTED:-0}" = "1" ]; }; then
+  if [ "$TARGET" = "all" ] || [ "$TARGET" = "sberkassa_all" ] || { [ "$TARGET" = "auth_only" ] && [ "${AUTH_COLLECTIONS_STARTED:-0}" = "1" ]; }; then
     for pid in "${MONEY_PID:-}" "${SBERKASSA_SELL_PID:-}" "${SBERKASSA_EXCHANGE_PID:-}"; do
       [ -n "$pid" ] && kill -TERM "$pid" 2>/dev/null || true
     done
@@ -634,7 +662,34 @@ BROWSER_LOG_LINES=0
 STATUS=""
 echo "BROWSER_DIAGNOSTIC_STREAM=STARTED"
 for i in $(seq 1 900); do
-  if [ "$TARGET" = "all" ]; then
+  if [ "$TARGET" = "sberkassa_all" ]; then
+    SS_STATUS="$(cat /tmp/sberkassa-sell-status 2>/dev/null || echo WAITING)"
+    SX_STATUS="$(cat /tmp/sberkassa-exchange-status 2>/dev/null || echo WAITING)"
+    echo "SBERKASSA_SHARED_BROWSER_STATUS deals=$SS_STATUS exchange=$SX_STATUS"
+    if [ "$SS_STATUS" = "SBERKASSA_CAPTURE_COMPLETE" ] && [ "$SX_STATUS" = "SBERKASSA_EXCHANGE_INSPECTION_COMPLETE" ]; then
+      printf '%s\n' sberkassa > session-authenticated.txt
+      echo "SBERKASSA_BOTH_COLLECTORS_COMPLETE=YES"
+      echo "SBERKASSA_PROFILE_AUTHENTICATION_MARKER=VERIFIED"
+      grep -hE '^(SBERKASSA_CAPTURE_|SBERKASSA_SESSION=|SBERKASSA_SESSION_AUTHENTICATED=|SBERKASSA_EXCHANGE_)' /tmp/sberkassa-sell-browser.log /tmp/sberkassa-exchange-browser.log | tail -n 160 || true
+      exit 0
+    fi
+    if ! kill -0 "$SBERKASSA_SELL_PID" 2>/dev/null; then
+      case "$SS_STATUS" in SBERKASSA_CAPTURE_COMPLETE|SBERKASSA_CAPTURE_FAILED|SBERKASSA_CAPTURE_TIMEOUT|AUTH_TIMEOUT|SBERKASSA_PROCESS_EXITED) ;; *) SS_STATUS="SBERKASSA_PROCESS_EXITED";; esac
+    fi
+    if ! kill -0 "$SBERKASSA_EXCHANGE_PID" 2>/dev/null; then
+      case "$SX_STATUS" in SBERKASSA_EXCHANGE_INSPECTION_COMPLETE|SBERKASSA_EXCHANGE_AUTH_TIMEOUT|SBERKASSA_EXCHANGE_SESSION_EXPIRED|SBERKASSA_EXCHANGE_SELECTION_TIMEOUT|SBERKASSA_EXCHANGE_RATE_NOT_NUMERIC_OR_PAIR_CHANGED|SBERKASSA_EXCHANGE_PROBE_FAILED|SBERKASSA_EXCHANGE_PROCESS_EXITED) ;; *) SX_STATUS="SBERKASSA_EXCHANGE_PROCESS_EXITED";; esac
+    fi
+    SS_TERMINAL=0; SX_TERMINAL=0
+    case "$SS_STATUS" in SBERKASSA_CAPTURE_COMPLETE|SBERKASSA_CAPTURE_FAILED|SBERKASSA_CAPTURE_TIMEOUT|AUTH_TIMEOUT|SBERKASSA_PROCESS_EXITED) SS_TERMINAL=1;; esac
+    case "$SX_STATUS" in SBERKASSA_EXCHANGE_INSPECTION_COMPLETE|SBERKASSA_EXCHANGE_AUTH_TIMEOUT|SBERKASSA_EXCHANGE_SESSION_EXPIRED|SBERKASSA_EXCHANGE_SELECTION_TIMEOUT|SBERKASSA_EXCHANGE_RATE_NOT_NUMERIC_OR_PAIR_CHANGED|SBERKASSA_EXCHANGE_PROBE_FAILED|SBERKASSA_EXCHANGE_PROCESS_EXITED) SX_TERMINAL=1;; esac
+    if [ "$SS_TERMINAL" = "1" ] && [ "$SX_TERMINAL" = "1" ]; then
+      echo "SBERKASSA_BOTH_COLLECTORS_TERMINAL=YES"
+      echo "SBERKASSA_FINAL_STATUS deals=$SS_STATUS exchange=$SX_STATUS"
+      grep -hE '^(SBERKASSA_CAPTURE_|SBERKASSA_SESSION=|SBERKASSA_SESSION_AUTHENTICATED=|SBERKASSA_EXCHANGE_)' /tmp/sberkassa-sell-browser.log /tmp/sberkassa-exchange-browser.log | tail -n 180 || true
+      echo "SBERKASSA_COLLECTION_FAILURES_RECORDED=YES"
+      exit 1
+    fi
+  elif [ "$TARGET" = "all" ]; then
     MS_STATUS="$(cat /tmp/money-storage-status 2>/dev/null || echo WAITING)"
     SS_STATUS="$(cat /tmp/sberkassa-sell-status 2>/dev/null || echo WAITING)"
     SX_STATUS="$(cat /tmp/sberkassa-exchange-status 2>/dev/null || echo WAITING)"
@@ -840,14 +895,14 @@ for i in $(seq 1 900); do
 done
 # If the manual E-ID handoff never completed within the interactive browser
 # window, publish an explicit sanitized auth-wait report before cleanup.
-if [ "$TARGET" = "all" ]; then
+if [ "$TARGET" = "all" ] || [ "$TARGET" = "sberkassa_all" ]; then
   FINAL_SS_STATUS="$(cat /tmp/sberkassa-sell-status 2>/dev/null || echo UNKNOWN)"
 elif [ "$TARGET" = "sberkassa" ]; then
   FINAL_SS_STATUS="$(cat /tmp/eid-auth-status 2>/dev/null || echo UNKNOWN)"
 else
   FINAL_SS_STATUS=""
 fi
-if [ "$TARGET" = "all" ]; then
+if [ "$TARGET" = "all" ] || [ "$TARGET" = "sberkassa_all" ]; then
   FINAL_SX_STATUS="$(cat /tmp/sberkassa-exchange-status 2>/dev/null || echo UNKNOWN)"
 elif [ "$TARGET" = "sberkassa_exchange" ]; then
   FINAL_SX_STATUS="$(cat /tmp/eid-auth-status 2>/dev/null || echo UNKNOWN)"
