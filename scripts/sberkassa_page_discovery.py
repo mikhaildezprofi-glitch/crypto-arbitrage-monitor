@@ -226,14 +226,14 @@ class Discovery:
 
 
 def main():
-    page = next((x for x in targets() if "sberkassa.site/exchange" in x.get("url", "")), None)
+    page = next(iter(targets()), None)
     if not page:
-        raise RuntimeError("Authenticated Sberkassa /exchange tab not found; diagnostic must run after manual E-ID handoff")
+        raise RuntimeError("Chromium page target not found for direct /deals diagnostic")
     cdp = Discovery(page)
     report = {
         "schema_version": 1,
         "source": "sberkassa.site",
-        "mode": "authenticated_exchange_to_deals_read_only_discovery",
+        "mode": "direct_deals_read_only_discovery",
         "started_at_utc": now(),
         "target_id": page.get("id"),
         "instrumentation": ["Page.enable", "Network.enable", "Network.setCacheDisabled"],
