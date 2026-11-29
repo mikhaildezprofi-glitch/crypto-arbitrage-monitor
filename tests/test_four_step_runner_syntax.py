@@ -166,12 +166,10 @@ class FourStepRunnerSyntaxTests(unittest.TestCase):
         self.assertIn('no_page_originated_public_deals_request_or_records', probe)
         self.assertIn('unhandled_probe_exception', probe)
         self.assertIn('STATUS_FILE.write_text("SBERKASSA_SESSION_AUTHENTICATED"', probe)
+        browser = (root / "scripts" / "keep_browser_and_tunnel_alive.sh").read_text(encoding="utf-8")
         self.assertIn('SBERKASSA_PROFILE_SAVE_AFTER_CAPTURE=YES', browser)
         self.assertIn('printf \'%s\\\\n\' profile_ready > sberkassa-profile-ready.txt', browser)
         self.assertIn('CHROMIUM_CLOSED_AND_PROFILE_FLUSHED', browser)
-
-
-        browser = (root / "scripts" / "keep_browser_and_tunnel_alive.sh").read_text(encoding="utf-8")
         self.assertIn('SHARED_BROWSER_ALL_COLLECTORS_TERMINAL=YES', browser)
         self.assertIn('SHARED_BROWSER_FAILURES_RECORDED=YES', browser)
         self.assertIn('Wait for every collector to reach a terminal state', browser)
