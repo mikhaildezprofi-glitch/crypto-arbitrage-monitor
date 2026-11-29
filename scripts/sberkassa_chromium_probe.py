@@ -25,7 +25,7 @@ import websocket
 
 sys.path.insert(0, str(Path.cwd()))
 sys.path.insert(0, str(Path.cwd() / "src"))
-from scripts.money_storage_cloud_read import parse_page_update_timestamp
+from scripts.page_update_timestamp import parse_page_update_timestamp
 from arbitrage_monitor.providers.sberkassa import (
     build_erub_rub_offer_quote,
     extract_erub_rub_offer_records,
@@ -605,7 +605,7 @@ def main() -> int:
 
         workspace = Path(os.environ["GITHUB_WORKSPACE"])
         (workspace / "session-authenticated.txt").write_text("sberkassa\n", encoding="utf-8")
-        (workspace / "money-storage-profile-ready.txt").write_text("profile_ready\n", encoding="utf-8")
+        (workspace / "sberkassa-profile-ready.txt").write_text("profile_ready\n", encoding="utf-8")
         print("SBERKASSA_SESSION_AUTHENTICATED=YES", flush=True)
         STATUS_FILE.write_text("SBERKASSA_SESSION_AUTHENTICATED", encoding="utf-8")
         print("CHROMIUM_PROFILE_PERSISTENCE=ELIGIBLE_AFTER_SBERKASSA_AUTH", flush=True)
