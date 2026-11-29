@@ -911,7 +911,7 @@ def main() -> int:
                     output = Path(os.environ["GITHUB_WORKSPACE"]) / "money-storage-current-offers.json"
                     write_normalized_snapshot(snapshot, str(output))
                     Path(os.environ["GITHUB_WORKSPACE"], "session-authenticated.txt").write_text(
-                        "money_storage\\n", encoding="utf-8"
+                        "money_storage\n", encoding="utf-8"
                     )
                     with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as summary:
                         summary.write("\\n## Money Storage: «Всем предлагают»\\n")
