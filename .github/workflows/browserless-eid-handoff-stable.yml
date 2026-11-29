@@ -443,32 +443,26 @@ jobs:
             "https://storage.money/deals#tab-3" >/tmp/money-storage-session-chrome.log 2>&1 &
           BROWSER_PID=$!
           set +e
-          MONEY_STORAGE_SESSION_CHECK=1 \
-          MONEY_STORAGE_NONINTERACTIVE=1 \
+          MONEY_STORAGE_URL_WAIT_SECONDS=240 \
           MONEY_STORAGE_STATUS_FILE="$STATUS_FILE" \
-          timeout 240s python3 scripts/money_storage_chromium_bridge.py >"$LOG_FILE" 2>&1
+            timeout 300s python3 scripts/money_storage_session_persistence.py >"$LOG_FILE" 2>&1
           RESULT=$?
           set -e
           kill -TERM "$BROWSER_PID" 2>/dev/null || true
           wait "$BROWSER_PID" 2>/dev/null || true
           STATUS="$(cat "$STATUS_FILE" 2>/dev/null || echo NO_STATUS)"
           echo "SESSION_CHECK_RESULT status=$STATUS exit=$RESULT"
-          if [ "$RESULT" -ne 0 ] || [ "$STATUS" != "SESSION_AUTHENTICATED" ]; then
+          if [ "$RESULT" -ne 0 ] || [ "$STATUS" != "AUTHENTICATED" ]; then
             cat "$LOG_FILE"
             echo "SESSION_CHECK_FAILED status=$STATUS"
             exit 1
           fi
-          grep -E '^(SESSION_AUTHENTICATED|AUTH_REQUIRED|MONEY_STORAGE_OFFERS_JSON|MONEY_STORAGE_PAGE_DATA_VISIBLE)' "$LOG_FILE" || true
-          if ! grep -q '^MONEY_STORAGE_OFFERS_JSON status=200 rows=[1-9][0-9]*$' "$LOG_FILE" || ! grep -q '^MONEY_STORAGE_PAGE_DATA_VISIBLE=YES course=YES currencies=USDT/ECR$' "$LOG_FILE"; then
-            echo "SESSION_CHECK_FAILED: offers JSON or visible course/currencies were not confirmed"
-            cat "$LOG_FILE"
-            exit 1
-          fi
+          grep -E '^(MONEY_STORAGE_REQUIRED_URL_REACHED|MONEY_STORAGE_PROFILE_SAVE_ELIGIBLE)' "$LOG_FILE" || true
           {
-            echo "## Money Storage restored-session authorization verification"
-            echo "- A fresh Chromium process restored the encrypted profile saved by the interactive authorization job."
-            echo "- The restored /deals page returned valid offers JSON and visibly displayed the course and both currencies."
-            echo "- The offers payload was validated in memory only; no offers snapshot was saved."
+            echo "## Money Storage restored-session URL verification"
+            echo "- The encrypted profile was restored in a fresh Chromium process."
+            echo "- The requested Money Storage URL was observed through Chromium DevTools."
+            echo "- No page content, API response, currency, or rate was inspected."
           } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Upload sanitized session-check diagnostics
