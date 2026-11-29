@@ -61,46 +61,17 @@ class FourStepRunnerSyntaxTests(unittest.TestCase):
         self.assertIn("SHARED_PROFILE_AUTHENTICATION_MARKERS=ALL_THREE_VERIFIED", reusable)
 
 
-    def test_sberkassa_combined_target_runs_only_two_collectors_in_one_profile(self):
+    def test_sberkassa_combined_collector_is_disabled_in_favor_of_auth_only(self):
         root = Path(__file__).resolve().parents[1]
         workflow = (root / ".github" / "workflows" / "browserless-eid-handoff-stable.yml").read_text(encoding="utf-8")
         browser = (root / "scripts" / "keep_browser_and_tunnel_alive.sh").read_text(encoding="utf-8")
-        self.assertIn("- sberkassa_all", workflow)
-        self.assertIn("inputs.target == 'sberkassa_all'", workflow)
-        self.assertIn('PROFILE_SCOPE:', workflow)
-        self.assertIn('elif [ "$TARGET" = "sberkassa_all" ]; then', browser)
-        self.assertIn('CHROMIUM_START_URL="https://sberkassa.site/exchange"', browser)
-        self.assertIn('CHROMIUM_SESSION_RESTORE=FIRST_RUN_OPEN_EXCHANGE_ONLY', browser)
-        self.assertIn('SBERKASSA_SEQUENCE=EXCHANGE_FIRST_DEALS_AFTER_RATE', browser)
-        self.assertIn('SBERKASSA_INITIAL_EXCHANGE_TAB_ONLY=VERIFIED', browser)
-        self.assertIn('SBERKASSA_DEALS_TAB_DEFERRED_UNTIL_EXCHANGE_COMPLETE=YES', browser)
-        self.assertIn('SBERKASSA_EXCHANGE_STATUS_FILE=/tmp/sberkassa-exchange-status', browser)
-        self.assertIn('SBERKASSA_DEALS_TAB_OPENED_AFTER_EXCHANGE=YES', browser)
-        self.assertIn('SBERKASSA_DEALS_TAB_URL_VERIFIED=YES', browser)
-        self.assertIn('SBERKASSA_DEALS_COLLECTOR_STARTED_AFTER_EXCHANGE=YES', browser)
-        self.assertIn('SBERKASSA_PROFILE_SAVE_REQUIRES_BOTH_STAGES=YES', browser)
-        self.assertIn('SBERKASSA_BOTH_COLLECTORS_COMPLETE=YES', browser)
-        sequential = browser[browser.index('if [ "$TARGET" = "sberkassa_all" ]; then\n    SX_STATUS='):browser.index('elif [ "$TARGET" = "all" ]; then', browser.index('if [ "$TARGET" = "sberkassa_all" ]; then\n    SX_STATUS='))]
-        self.assertIn('SBERKASSA_BROWSER_REMAINS_OPEN_FOR_MANUAL_AUTH=YES', sequential)
-        self.assertIn('SBERKASSA_EXCHANGE_SESSION_EXPIRED|SBERKASSA_EXCHANGE_WAITING_FOR_AUTH', sequential)
-        status_case_start = sequential.index('case "$SX_STATUS" in')
-        status_case_end = sequential.index('if [ "$SBERKASSA_DEALS_STARTED" = "1" ]', status_case_start)
-        status_case = sequential[status_case_start:status_case_end]
-        self.assertIn('SBERKASSA_EXCHANGE_SESSION_EXPIRED|SBERKASSA_EXCHANGE_WAITING_FOR_AUTH', status_case)
-        self.assertIn('SBERKASSA_MANUAL_EID_REQUIRED=YES', status_case)
-        self.assertIn('SBERKASSA_BROWSER_REMAINS_OPEN_FOR_MANUAL_AUTH=YES', status_case)
-        self.assertIn('SBERKASSA_EXCHANGE_AUTH_TIMEOUT|SBERKASSA_EXCHANGE_SELECTION_TIMEOUT', status_case)
-        self.assertIn('SBERKASSA_EXCHANGE_STAGE_FAILED=$SX_STATUS', status_case)
-        self.assertIn('SBERKASSA_STATUS_FILE=/tmp/sberkassa-sell-status', browser)
-        self.assertNotIn('EXTRA_START_URLS=("https://sberkassa.site/deals#tab-3")', browser)
-        deals_opened = browser.index('SBERKASSA_DEALS_TAB_OPENED_AFTER_EXCHANGE=YES')
-        deals_started = browser.index('python3 scripts/sberkassa_chromium_probe.py', deals_opened)
-        exchange_started = browser.index('python3 scripts/sberkassa_exchange_chromium_probe.py')
-        self.assertLess(exchange_started, deals_opened)
-        self.assertLess(deals_opened, deals_started)
-        launch_start = browser.index('# Collectors attach to separate tabs')
-        launch_end = browser.index('elif [ "$TARGET" = "all" ]; then', launch_start)
-        self.assertNotIn('MONEY_STORAGE_STATUS_FILE=/tmp/money-storage-status', browser[launch_start:launch_end])
+        auth_probe = (root / "scripts" / "sberkassa_auth_only.py").read_text(encoding="utf-8")
+        self.assertIn("- sberkassa_auth", workflow)
+        self.assertIn('BRIDGE_SCRIPT="scripts/sberkassa_auth_only.py"', browser)
+        self.assertIn("SBERKASSA_LEGACY_COLLECTOR_TARGET_DISABLED", browser)
+        self.assertIn("SBERKASSA_PAGE_DATA_COLLECTION=DISABLED", auth_probe)
+        self.assertFalse((root / "scripts" / "sberkassa_chromium_probe.py").exists())
+
 
     def test_money_storage_auth_requires_initialized_protected_currency_controls(self):
         root = Path(__file__).resolve().parents[1]
@@ -155,28 +126,28 @@ class FourStepRunnerSyntaxTests(unittest.TestCase):
         self.assertNotIn("MONEY_STORAGE_OFFERS_JSON", verification)
         self.assertNotIn("MONEY_STORAGE_PAGE_DATA_VISIBLE", verification)
 
-    def test_sberkassa_manual_auth_and_minimal_capture_contract(self):
+    def test_sberkassa_manual_auth_and_profile_persistence_contract(self):
         root = Path(__file__).resolve().parents[1]
-        probe_path = root / "scripts" / "sberkassa_chromium_probe.py"
+        probe_path = root / "scripts" / "sberkassa_auth_only.py"
         probe = probe_path.read_text(encoding="utf-8")
         compile(probe, str(probe_path), "exec")
-        self.assertIn('auth_deadline = time.monotonic() + 120 if noninteractive else None', probe)
-        self.assertIn('EID_HANDOFF=MANUAL_LOGIN_REQUIRED', probe)
-        self.assertIn('DEADLINE_SECONDS = 300', probe)
-        self.assertIn('MAX_OFFERS = 20', probe)
-        self.assertIn('SBERKASSA_CAPTURE_COMPLETE', probe)
-        self.assertNotIn('write_diagnostic_report', probe)
-        self.assertNotIn('sberkassa-diagnostic-report.json', probe)
+        self.assertIn("SBERKASSA_AUTH_METHOD=MANUAL_EID_IN_CHROMIUM", probe)
+        self.assertIn("SBERKASSA_EID_RETURN_CONFIRMED=YES", probe)
+        self.assertIn("SBERKASSA_RESTORED_PROFILE_REUSED=YES", probe)
+        self.assertIn("SBERKASSA_PROFILE_SAVE_ELIGIBLE=YES", probe)
+        self.assertNotIn("Network.enable", probe)
+        self.assertNotIn("back_rate", probe)
+        self.assertNotIn("create_time", probe)
         browser = (root / "scripts" / "keep_browser_and_tunnel_alive.sh").read_text(encoding="utf-8")
-        self.assertIn('SBERKASSA_PROFILE_SAVE_AFTER_CAPTURE=YES', browser)
-        self.assertIn('CHROMIUM_CLOSED_AND_PROFILE_FLUSHED', browser)
-        self.assertIn('SHARED_BROWSER_ALL_COLLECTORS_TERMINAL=YES', browser)
-        self.assertIn('for i in $(seq 1 900); do', browser)
-        self.assertNotIn('SBERKASSA_DIAGNOSTIC_REPORT_WRITTEN', browser)
-        self.assertNotIn('sberkassa-diagnostic-report.json', browser)
+        self.assertIn("SBERKASSA_AUTH_ONLY_COMPLETE", browser)
+        self.assertIn("CHROMIUM_CLOSED_AND_PROFILE_FLUSHED", browser)
+        self.assertIn("SBERKASSA_LEGACY_COLLECTOR_TARGET_DISABLED", browser)
         workflow = (root / ".github" / "workflows" / "browserless-eid-handoff-stable.yml").read_text(encoding="utf-8")
-        self.assertNotIn("name: Publish Sberkassa failure diagnostics", workflow)
-        self.assertNotIn("path: sberkassa-diagnostic-report.json", workflow)
+        self.assertIn("sberkassa_auth", workflow)
+        self.assertIn("CHROMIUM_PROFILE_SAVE_GUARD=SBERKASSA_AUTHENTICATED", workflow)
+        self.assertNotIn("sberkassa-current-inspection.json", workflow)
+
+
 
 
 
