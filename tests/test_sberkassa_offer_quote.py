@@ -94,6 +94,21 @@ class SberkassaOfferQuoteTests(unittest.TestCase):
         self.assertTrue(quote.available)
         self.assertEqual(quote.rate, Decimal("25"))
 
+    def test_page_freshness_uses_time_only_row_independently_of_rates(self):
+        rows = [{
+            "from_currency": "RUB",
+            "to_currency": "ERUB",
+            "back_rate": str(20 + index),
+            "create_time": (NOW - timedelta(hours=1)).isoformat(),
+        } for index in range(20)]
+        rows.append({"create_time": (NOW - timedelta(minutes=14)).isoformat()})
+        quote, field = build_page_selected_offer_quote(
+            {"offers": rows}, from_currency="RUB", to_currency="ERUB", now=NOW
+        )
+        self.assertEqual(field, "back_rate")
+        self.assertTrue(quote.available)
+        self.assertEqual(quote.rate, sum(Decimal(20 + i) for i in range(20)) / Decimal(20))
+
     def test_page_direction_rub_to_erub_uses_back_rate(self):
         rows = [{
             "from_currency": "RUB",
