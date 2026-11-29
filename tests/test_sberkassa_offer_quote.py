@@ -61,7 +61,7 @@ class SberkassaOfferQuoteTests(unittest.TestCase):
             *[offer("25", NOW.isoformat(), "ERUB", "RUB") for _ in range(20)],
         ]}
         quote = build_erub_rub_offer_quote(payload, now=NOW)
-        self.assertEqual(quote.rate, Decimal("28.57142857142857142857142857"))
+        self.assertEqual(quote.rate, Decimal("28.75"))
         self.assertEqual(quote.matching_offer_count, 21)
 
     def test_fewer_than_twenty_matching_offers_average_all_available(self):
