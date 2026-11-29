@@ -82,9 +82,12 @@ class FourStepRunnerSyntaxTests(unittest.TestCase):
         self.assertIn('SBERKASSA_BOTH_COLLECTORS_COMPLETE=YES', browser)
         self.assertIn('SBERKASSA_STATUS_FILE=/tmp/sberkassa-sell-status', browser)
         self.assertNotIn('EXTRA_START_URLS=("https://sberkassa.site/deals#tab-3")', browser)
-        combined = browser[browser.index('if [ "$TARGET" = "sberkassa_all" ]; then'):browser.index('elif [ "$TARGET" = "all" ]; then')]
-        self.assertNotIn('python3 scripts/sberkassa_chromium_probe.py', combined[:combined.index('SBERKASSA_DEALS_TAB_OPENED_AFTER_EXCHANGE=YES')])
-        self.assertNotIn('MONEY_STORAGE_STATUS_FILE=/tmp/money-storage-status', combined)
+        deals_opened = browser.index('SBERKASSA_DEALS_TAB_OPENED_AFTER_EXCHANGE=YES')
+        deals_started = browser.index('python3 scripts/sberkassa_chromium_probe.py', deals_opened)
+        exchange_started = browser.index('python3 scripts/sberkassa_exchange_chromium_probe.py')
+        self.assertLess(exchange_started, deals_opened)
+        self.assertLess(deals_opened, deals_started)
+        self.assertNotIn('MONEY_STORAGE_STATUS_FILE=/tmp/money-storage-status', browser[exchange_started:deals_started])
 
     def test_money_storage_auth_requires_initialized_protected_currency_controls(self):
         root = Path(__file__).resolve().parents[1]
