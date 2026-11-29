@@ -5,7 +5,7 @@ The active page direction selects the source rate field:
 - ERUB -> RUB uses rate.
 
 Freshness is independent from rate selection and uses create_time.
-""".replace("RUB -> ERUB", "RUB -> ERUB")
+"""
 from __future__ import annotations
 
 from dataclasses import dataclass
