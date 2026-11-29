@@ -482,7 +482,7 @@ def main() -> int:
         cdp.current_path = "/deals"
         cdp.command("Page.navigate", {"url": "https://sberkassa.site/deals#tab-3"})
         print("SBERKASSA_PROBE_READY=YES", flush=True)
-        print("SBERKASSA_SCOPE=DEALS_TAB_ALL_CARD_DIRECTIONS", flush=True)
+        print("SBERKASSA_SCOPE=ERUB_RUB_CARDS_EITHER_DIRECTION", flush=True)
 
         # Test the restored browser profile first on the protected quote page.
         # A normal E-ID handoff is requested only if the page does not deliver
