@@ -267,8 +267,8 @@ jobs:
           {
             echo "## Money Storage same-runner encrypted-profile check"
             echo "- The encrypted profile was decrypted into a clean directory on the original runner."
-            echo "- A new Chromium process opened the protected /deals page and confirmed the existing session."
-            echo "- No offers API, quote values, or freshness data were requested."
+            echo "- A new Chromium process opened the protected /deals page and received HTTP 200 from /api/get_wallets."
+            echo "- The /public_deals/fetch offers endpoint was blocked; no quote values or freshness data were read."
           } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Save encrypted Chromium profile cache
@@ -459,12 +459,15 @@ jobs:
             exit 1
           fi
           grep -E '^(SESSION_AUTHENTICATED|AUTH_REQUIRED|MONEY_STORAGE_AUTH_PROBE)' "$LOG_FILE" || true
-          if ! grep -q '^MONEY_STORAGE_AUTH_PROBE status=200
+          if ! grep -q '^MONEY_STORAGE_AUTH_PROBE status=200$' "$LOG_FILE"; then
+            echo "SESSION_CHECK_FAILED: protected wallet bootstrap did not return HTTP 200"
+            exit 1
+          fi
           {
             echo "## Money Storage restored-session authorization verification"
             echo "- A fresh Chromium process restored the encrypted profile saved by the interactive authorization job."
-            echo "- The protected /deals page returned HTTP 200 without a login or expired-session marker."
-            echo "- No offers API, quote values, or freshness data were requested."
+            echo "- The protected /deals document and /api/get_wallets both returned HTTP 200 without a login or expired-session marker."
+            echo "- The /public_deals/fetch offers endpoint was blocked; no quote values or freshness data were read."
           } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Upload sanitized session-check diagnostics
