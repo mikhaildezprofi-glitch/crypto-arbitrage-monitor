@@ -833,6 +833,42 @@ for i in $(seq 1 900); do
   fi
   sleep 2
 done
+# If the manual E-ID handoff never completed within the interactive browser
+# window, publish an explicit sanitized auth-wait report before cleanup.
+if [ "$TARGET" = "all" ]; then
+  FINAL_SS_STATUS="$(cat /tmp/sberkassa-sell-status 2>/dev/null || echo UNKNOWN)"
+elif [ "$TARGET" = "sberkassa" ]; then
+  FINAL_SS_STATUS="$(cat /tmp/eid-auth-status 2>/dev/null || echo UNKNOWN)"
+else
+  FINAL_SS_STATUS=""
+fi
+if [ "$FINAL_SS_STATUS" = "SBERKASSA_WAITING_FOR_LOGIN" ] && [ ! -s sberkassa-diagnostic-report.json ]; then
+  python3 - <<'PY'
+import json
+from datetime import datetime, timezone
+from pathlib import Path
+
+report = {
+    "schema_version": 1,
+    "source": "sberkassa.site",
+    "read_only": True,
+    "captured_at_utc": datetime.now(timezone.utc).isoformat(),
+    "status": "AUTH_REQUIRED",
+    "phase": "authentication",
+    "reason": "manual_login_not_completed_within_30_minute_browser_window",
+    "details": {
+        "manual_login_required": True,
+        "browser_kept_open_during_wait": True,
+        "quote_capture_started": False,
+        "no_quote_saved": True,
+    },
+}
+Path("sberkassa-diagnostic-report.json").write_text(
+    json.dumps(report, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
+)
+print("SBERKASSA_DIAGNOSTIC_REPORT_WRITTEN=sberkassa-diagnostic-report.json")
+PY
+fi
 echo "EID_SESSION_TIMEOUT"
 tail -n 80 /tmp/eid-browser.log || true
 exit 1
