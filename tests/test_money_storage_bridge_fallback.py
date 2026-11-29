@@ -126,8 +126,8 @@ class MoneyStorageBridgeFallbackTests(unittest.TestCase):
         self.assertIn("PAGE_RESPONSE path=%s status=%s", source)
         self.assertIn('source == "USDT" and target == "ECR"', source)
         self.assertIn('STATUS_FILE.write_text("FORM_INSPECTION_COMPLETE"', source)
-        self.assertIn("if RETURN_ONLY or SESSION_CHECK or FORM_INSPECTION:", source)
-        self.assertIn("if not SESSION_CHECK and not RETURN_ONLY and not FORM_INSPECTION:", source)
+        self.assertIn("if AUTH_ONLY or RETURN_ONLY or SESSION_CHECK or FORM_INSPECTION:", source)
+        self.assertIn("if not SESSION_CHECK and not AUTH_ONLY and not RETURN_ONLY and not FORM_INSPECTION:", source)
 
 
     def test_bridge_uses_only_the_official_visible_eid_login_link(self):
