@@ -19,6 +19,7 @@ STATUS_FILE = Path(os.environ.get("SBERKASSA_STATUS_FILE", "/tmp/eid-auth-status
 ARTIFACT_FILE = Path("sberkassa-current-inspection.json")
 DEADLINE_SECONDS = 300
 MAX_OFFERS = 20
+MAX_SCAN_RECORDS = 500
 
 
 def page_targets() -> list[dict]:
@@ -28,8 +29,8 @@ def page_targets() -> list[dict]:
     return [item for item in targets if item.get("type") == "page" and item.get("webSocketDebuggerUrl")]
 
 
-def extract_first_twenty(payload: object) -> list[dict[str, str | None]]:
-    """Extract only the first 20 offer rows' back_rate/create_time fields."""
+def extract_offer_candidates(payload: object) -> list[dict[str, str | None]]:
+    """Extract bounded offer candidates; quote validation selects 20 valid rates."""
     records: list[dict[str, str | None]] = []
     def scalar(value: object) -> str | None:
         if isinstance(value, bool) or value is None:
@@ -39,7 +40,7 @@ def extract_first_twenty(payload: object) -> list[dict[str, str | None]]:
         return None
 
     def walk(node: object, depth: int = 0) -> None:
-        if depth > 12 or len(records) >= MAX_OFFERS:
+        if depth > 12 or len(records) >= MAX_SCAN_RECORDS:
             return
         if isinstance(node, dict):
             if "back_rate" in node:
@@ -51,13 +52,13 @@ def extract_first_twenty(payload: object) -> list[dict[str, str | None]]:
             for value in node.values():
                 if isinstance(value, (dict, list)):
                     walk(value, depth + 1)
-                    if len(records) >= MAX_OFFERS:
+                    if len(records) >= MAX_SCAN_RECORDS:
                         return
         elif isinstance(node, list):
             for value in node:
                 if isinstance(value, (dict, list)):
                     walk(value, depth + 1)
-                    if len(records) >= MAX_OFFERS:
+                    if len(records) >= MAX_SCAN_RECORDS:
                         return
     walk(payload)
     return records
@@ -155,9 +156,9 @@ class CDP:
         result = self.command("Network.getResponseBody", {"requestId": request_id}, timeout=8)
         body = result.get("body", "")
         raw = base64.b64decode(body, validate=True) if result.get("base64Encoded") else body.encode("utf-8")
-        records = extract_first_twenty(json.loads(raw.decode("utf-8")))
-        if len(records) != MAX_OFFERS:
-            print("SBERKASSA_OFFERS_INCOMPLETE count=%s expected=20" % len(records), flush=True)
+        records = extract_offer_candidates(json.loads(raw.decode("utf-8")))
+        if not records:
+            print("SBERKASSA_OFFERS_EMPTY=YES", flush=True)
             return None
         self.completed_batch = (request, records)
         return self.completed_batch
