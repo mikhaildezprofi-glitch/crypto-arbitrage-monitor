@@ -56,7 +56,7 @@ class SberkassaProbeTests(unittest.TestCase):
             if isinstance(node, ast.FunctionDef) and node.name == "extract_first_twenty"
         )
         module = ast.Module(body=[function], type_ignores=[])
-        namespace = {}
+        namespace = {"MAX_OFFERS": 20}
         exec(compile(module, str(self.script_path), "exec"), namespace)
         payload = {
             "offers": [
