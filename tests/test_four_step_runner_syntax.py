@@ -69,13 +69,20 @@ class FourStepRunnerSyntaxTests(unittest.TestCase):
         self.assertIn("inputs.target == 'sberkassa_all'", workflow)
         self.assertIn('PROFILE_SCOPE:', workflow)
         self.assertIn('elif [ "$TARGET" = "sberkassa_all" ]; then', browser)
-        self.assertIn('EXTRA_START_URLS=("https://sberkassa.site/deals#tab-3")', browser)
         self.assertIn('CHROMIUM_START_URL="https://sberkassa.site/exchange"', browser)
-        self.assertIn("SBERKASSA_STATUS_FILE=/tmp/sberkassa-sell-status", browser)
-        self.assertIn("SBERKASSA_EXCHANGE_STATUS_FILE=/tmp/sberkassa-exchange-status", browser)
-        self.assertIn("SBERKASSA_BOTH_COLLECTORS_COMPLETE=YES", browser)
-        self.assertIn("SBERKASSA_PROFILE_AUTHENTICATION_MARKER=VERIFIED", browser)
-        self.assertNotIn('MONEY_STORAGE_STATUS_FILE=/tmp/money-storage-status \\\n    python3 scripts/money_storage_chromium_bridge.py', browser[browser.index('if [ "$TARGET" = "sberkassa_all" ]; then'):browser.index('elif [ "$TARGET" = "all" ]; then')])
+        self.assertIn('CHROMIUM_SESSION_RESTORE=FIRST_RUN_OPEN_EXCHANGE_ONLY', browser)
+        self.assertIn('SBERKASSA_SEQUENCE=EXCHANGE_FIRST_DEALS_AFTER_RATE', browser)
+        self.assertIn('SBERKASSA_EXCHANGE_STATUS_FILE=/tmp/sberkassa-exchange-status', browser)
+        self.assertIn('SBERKASSA_DEALS_TAB_OPENED_AFTER_EXCHANGE=YES', browser)
+        self.assertIn('SBERKASSA_DEALS_TAB_URL_VERIFIED=YES', browser)
+        self.assertIn('SBERKASSA_DEALS_COLLECTOR_STARTED_AFTER_EXCHANGE=YES', browser)
+        self.assertIn('SBERKASSA_PROFILE_SAVE_REQUIRES_BOTH_STAGES=YES', browser)
+        self.assertIn('SBERKASSA_BOTH_COLLECTORS_COMPLETE=YES', browser)
+        self.assertIn('SBERKASSA_STATUS_FILE=/tmp/sberkassa-sell-status', browser)
+        self.assertNotIn('EXTRA_START_URLS=("https://sberkassa.site/deals#tab-3")', browser)
+        combined = browser[browser.index('if [ "$TARGET" = "sberkassa_all" ]; then'):browser.index('elif [ "$TARGET" = "all" ]; then')]
+        self.assertNotIn('python3 scripts/sberkassa_chromium_probe.py', combined[:combined.index('SBERKASSA_DEALS_TAB_OPENED_AFTER_EXCHANGE=YES')])
+        self.assertNotIn('MONEY_STORAGE_STATUS_FILE=/tmp/money-storage-status', combined)
 
     def test_money_storage_auth_requires_initialized_protected_currency_controls(self):
         root = Path(__file__).resolve().parents[1]
