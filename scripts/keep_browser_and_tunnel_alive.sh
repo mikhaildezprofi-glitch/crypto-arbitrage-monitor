@@ -927,8 +927,15 @@ PY
       echo "PROTECTED_PAGES_DISCOVERY_PROCESS_FAILED"
       exit 1
     fi
+  elif [ "$TARGET" = "sberkassa_auth" ] || [ "$TARGET" = "sberkassa" ]; then
+    STATUS="$(cat /tmp/sberkassa-auth-status 2>/dev/null || echo SBERKASSA_AUTH_WAITING)"
   else
     STATUS="$(cat /tmp/eid-auth-status 2>/dev/null || echo WAITING_FOR_LOGIN)"
+  fi
+  if [ "$TARGET" = "sberkassa_auth" ] && { [ "$STATUS" = "SBERKASSA_AUTHENTICATED" ] || [ "$STATUS" = "SBERKASSA_RESTORED_PROFILE_ROUTE_STABLE" ]; }; then
+    echo "SBERKASSA_AUTH_ONLY_COMPLETE status=$STATUS"
+    grep -E '^(SBERKASSA_AUTH_ONLY=|SBERKASSA_AUTH_METHOD=|SBERKASSA_TOP_LEVEL_NAVIGATION=|SBERKASSA_EID_|SBERKASSA_POST_EID_|SBERKASSA_RESTORED_PROFILE_|SBERKASSA_PROFILE_SAVE_ELIGIBLE=)' /tmp/sberkassa-auth-browser.log || true
+    exit 0
   fi
   if [ "$TARGET" != "all" ] && [ "$TARGET" != "sberkassa_all" ] && [ "$STATUS" = "FORM_INSPECTION_COMPLETE" ]; then
     echo "FORM_INSPECTION_COMPLETE: the page itself sent a request containing from=ECR&to=USDT; inspect PAGE_REQUEST for the exact endpoint and parameter location."
@@ -954,7 +961,7 @@ PY
     tr -d '\000' < /tmp/eid-browser.log | grep -E '^(SESSION_REUSE_CHECK=|EID_HANDOFF=|EID_STATE=|CLOUDFLARE_STATE=|SBERKASSA_SESSION=|SBERKASSA_SESSION_AUTHENTICATED=|SESSION_REUSE_OR_EID_TIMEOUT=|SBERKASSA_CAPTURE_|SBERKASSA_EXCHANGE_|NAV=|HTTP_DIAG |REQUEST |QUOTE_FIELDS |PAGE_UPDATE_MARKERS |EXCHANGE_JSON )' | tail -n 160 || true
     exit 0
   fi
-  if [ "$TARGET" != "all" ] && [ "$TARGET" != "sberkassa_all" ] && { [ "$STATUS" = "OFFERS_READ_FAILED" ] || [ "$STATUS" = "AUTH_TIMEOUT" ] || [ "$STATUS" = "MONEY_STORAGE_RETURN_TIMEOUT" ] || [ "$STATUS" = "SBERKASSA_CAPTURE_FAILED" ] || [ "$STATUS" = "SBERKASSA_CAPTURE_TIMEOUT" ] || [ "$STATUS" = "SBERKASSA_EXCHANGE_AUTH_TIMEOUT" ] || [ "$STATUS" = "SBERKASSA_EXCHANGE_SELECTION_TIMEOUT" ]; }; then
+  if [ "$TARGET" != "all" ] && [ "$TARGET" != "sberkassa_all" ] && { [ "$STATUS" = "OFFERS_READ_FAILED" ] || [ "$STATUS" = "AUTH_TIMEOUT" ] || [ "$STATUS" = "MONEY_STORAGE_RETURN_TIMEOUT" ] || [ "$STATUS" = "SBERKASSA_CAPTURE_FAILED" ] || [ "$STATUS" = "SBERKASSA_CAPTURE_TIMEOUT" ] || [ "$STATUS" = "SBERKASSA_AUTH_TIMEOUT" ] || [ "$STATUS" = "SBERKASSA_EXCHANGE_AUTH_TIMEOUT" ] || [ "$STATUS" = "SBERKASSA_EXCHANGE_SELECTION_TIMEOUT" ]; }; then
     echo "BROWSER_DIAGNOSTICS:"
     echo "BROWSER_TERMINAL_STATUS=$STATUS"
     # CDP page diagnostics can contain embedded NUL bytes. Strip them before
