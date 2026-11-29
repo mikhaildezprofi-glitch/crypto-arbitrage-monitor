@@ -899,13 +899,7 @@ def main() -> int:
                         flush=True,
                     )
                     return 1
-                normalized_offers = [
-                    {
-                        "back_rate": row.get("back_rate"),
-                        "create_time": row.get("create_time"),
-                    }
-                    for row in records
-                ]
+                normalized_offers = [dict(row) for row in records]
                 quote = build_erub_rub_offer_quote(
                     {"offers": normalized_offers},
                     now=captured_at,
@@ -945,7 +939,7 @@ def main() -> int:
                     "schema_version": 3,
                     "captured_at_utc": captured_at.isoformat(),
                     "source": "sberkassa.site",
-                    "quote_scope": "back_rate from offer cards on /deals#tab-3; displayed direction preserved",
+                    "quote_scope": "back_rate from ERUB/RUB or RUB/ERUB cards on /deals#tab-3; page filter ignored",
                     "read_only": True,
                     "pages": {
                         "deals_everyone_offers": {
@@ -986,8 +980,8 @@ def main() -> int:
                     summary.write("\n## Sberkassa read-only page inspection\n")
                     summary.write("- The restored session was reused, or the user completed E-ID manually when required.\n")
                     summary.write("- Only https://sberkassa.site/deals#tab-3 was inspected in the shared Chromium profile.\n")
-                    summary.write("- Captured all cards from /deals#tab-3 without checking the selected currency filter.\n")
-                    summary.write(f"- Validated the arithmetic mean of the first 20 back_rate values: {quote.rate}.\n")
+                    summary.write("- Captured only ERUB/RUB and RUB/ERUB cards from /deals#tab-3; page filter was not changed or used for eligibility.\n")
+                    summary.write(f"- Validated the arithmetic mean of the first 20 eligible ERUB/RUB back_rate values: {quote.rate}.\n")
                     summary.write(f"- Freshness confirmed from server create_time: {freshest_age:.1f} seconds.\n")
                     summary.write("- No raw response body, cookies, session tokens, authorization headers, or offer amounts were published.\n")
                     summary.write(f"- Deals page update timestamp: {page_timestamps.get('deals_everyone_offers') or 'not found'}\n")
