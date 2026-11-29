@@ -33,6 +33,9 @@ from arbitrage_monitor.providers.sberkassa import (
 
 DEBUG_ENDPOINT = "http://127.0.0.1:9222/json/list"
 STATUS_FILE = Path(os.environ.get("SBERKASSA_STATUS_FILE", "/tmp/eid-auth-status"))
+DIAGNOSTIC_FILE = Path(os.environ.get(
+    "SBERKASSA_DIAGNOSTIC_FILE", "sberkassa-diagnostic-report.json"
+))
 DEADLINE_SECONDS = 1800
 MAX_BODY_BYTES = 1_000_000
 VALUE_KEYS = re.compile(
@@ -40,6 +43,32 @@ VALUE_KEYS = re.compile(
     re.I,
 )
 TIME_LINE = re.compile(r"(обновл|updated|refresh|время обнов|последн.*курс|last update)", re.I)
+
+
+def write_diagnostic_report(status: str, phase: str, reason: str, details: dict | None = None) -> None:
+    """Write a sanitized failure report; never include page text or auth material."""
+    payload = {
+        "schema_version": 1,
+        "source": "sberkassa.site",
+        "read_only": True,
+        "captured_at_utc": datetime.now(timezone.utc).isoformat(),
+        "status": status,
+        "phase": phase,
+        "reason": reason,
+        "details": details or {},
+    }
+    DIAGNOSTIC_FILE.write_text(
+        json.dumps(payload, ensure_ascii=False, indent=2) + "\\n",
+        encoding="utf-8",
+    )
+    print("SBERKASSA_DIAGNOSTIC_REPORT_WRITTEN=" + str(DIAGNOSTIC_FILE), flush=True)
+    summary_path = os.environ.get("GITHUB_STEP_SUMMARY")
+    if summary_path:
+        with open(summary_path, "a", encoding="utf-8") as summary:
+            summary.write("\\n## Sberkassa diagnostic report\\n")
+            summary.write(f"- Status: {status}\\n- Phase: {phase}\\n- Reason: {reason}\\n")
+            for key, value in (details or {}).items():
+                summary.write(f"- {key}: {value}\\n")
 SAFE_OFFER_KEYS = re.compile(
     r"^(from|to|from_currency|to_currency|give_currency|receive_currency|"
     r"currency_from|currency_to|base_currency|quote_currency|source_currency|"
@@ -440,8 +469,13 @@ def connect() -> CDP:
 
 def main() -> int:
     STATUS_FILE.write_text("SBERKASSA_WAITING_FOR_LOGIN", encoding="utf-8")
-    cdp = connect()
+    phase = "connect"
+    cdp = None
+    last_page_path = ""
+    auth_state = {}
+    eid_provider_seen = False
     try:
+        cdp = connect()
         cdp.command("Page.enable")
         cdp.command("Runtime.enable")
         cdp.command("Network.enable")
@@ -476,9 +510,9 @@ def main() -> int:
         # its quote data. The user completes any identity challenge manually.
         print("SESSION_REUSE_CHECK=START", flush=True)
         print("EID_HANDOFF=WAITING_ONLY_IF_SESSION_EXPIRED", flush=True)
+        phase = "authentication"
         auth_timeout = 120 if os.environ.get("SBERKASSA_NONINTERACTIVE") == "1" else DEADLINE_SECONDS
         auth_deadline = time.monotonic() + auth_timeout
-        eid_provider_seen = False
         callback_navigation_started = False
         session_ready = False
         while time.monotonic() < auth_deadline:
@@ -495,6 +529,7 @@ def main() -> int:
                 },
             ).get("result", {}).get("value", {})
             auth_url = urlparse(auth_state.get("url", ""))
+            last_page_path = auth_url.path or ""
             auth_host = (auth_url.hostname or "").lower()
             if auth_host == "sberkassa.site":
                 cdp.current_path = auth_url.path
@@ -540,6 +575,23 @@ def main() -> int:
 
         if not session_ready:
             STATUS_FILE.write_text("AUTH_TIMEOUT", encoding="utf-8")
+            reason = (
+                "eid_callback_seen_but_protected_quotes_not_ready"
+                if eid_provider_seen else "no_valid_session_or_eid_handoff"
+            )
+            write_diagnostic_report(
+                "AUTH_TIMEOUT", "authentication", reason,
+                {
+                    "last_page_path": last_page_path,
+                    "eid_provider_seen": eid_provider_seen,
+                    "deals_json_response_count": cdp.capture["deals_everyone_offers"]["json_response_count"],
+                    "deals_page_visible": (
+                        urlparse(auth_state.get("url", "")).path.rstrip("/") == "/deals"
+                        and "курс:" in str(auth_state.get("body", "")).lower()
+                    ),
+                    "manual_login_required": True,
+                },
+            )
             print(
                 "SESSION_REUSE_OR_EID_TIMEOUT=%s"
                 % ("EID_CALLBACK_SEEN_BUT_QUOTES_NOT_READY" if eid_provider_seen else "NO_VALID_SESSION_OR_EID"),
@@ -553,6 +605,7 @@ def main() -> int:
         print("SBERKASSA_SESSION_AUTHENTICATED=YES", flush=True)
         print("CHROMIUM_PROFILE_PERSISTENCE=ELIGIBLE_AFTER_SBERKASSA_AUTH", flush=True)
 
+        phase = "offers_capture"
         seen_deals = False
         last_target_activity = 0.0
         last_progress = 0.0
@@ -845,6 +898,19 @@ def main() -> int:
                 }
                 if request != expected_request or not records:
                     STATUS_FILE.write_text("SBERKASSA_CAPTURE_FAILED", encoding="utf-8")
+                    write_diagnostic_report(
+                        "SBERKASSA_CAPTURE_FAILED", "offer_capture_validation",
+                        "expected_public_deals_request_or_records_missing",
+                        {
+                            "expected_request": expected_request,
+                            "actual_request": {
+                                key: request.get(key) for key in ("path", "from", "to", "status")
+                                if isinstance(request, dict) and key in request
+                            },
+                            "record_count": len(records),
+                            "deals_page_seen": seen_deals,
+                        },
+                    )
                     print(
                         "SBERKASSA_OFFERS_VALIDATION_FAILED request_ok=%s records=%s required_at_least=1"
                         % (request == expected_request, len(records)),
@@ -866,6 +932,16 @@ def main() -> int:
                 )
                 if not quote.available or quote.rate is None:
                     STATUS_FILE.write_text("SBERKASSA_CAPTURE_FAILED", encoding="utf-8")
+                    write_diagnostic_report(
+                        "SBERKASSA_CAPTURE_FAILED", "quote_validation",
+                        str(quote.reason or "quote_unavailable"),
+                        {
+                            "matching_offer_count": quote.matching_offer_count,
+                            "selected_offer_count": quote.selected_offer_count,
+                            "required_direction": "ERUB->RUB",
+                            "freshness_rule_seconds": 900,
+                        },
+                    )
                     print(
                         "SBERKASSA_OFFERS_VALIDATION_FAILED reason=%s selected=%s"
                         % (quote.reason or "unavailable", quote.selected_offer_count),
@@ -945,14 +1021,33 @@ def main() -> int:
             time.sleep(2)
 
         STATUS_FILE.write_text("SBERKASSA_CAPTURE_TIMEOUT", encoding="utf-8")
+        write_diagnostic_report(
+            "SBERKASSA_CAPTURE_TIMEOUT", phase, "offers_not_ready_before_deadline",
+            {
+                "last_page_path": last_page_path,
+                "deals_page_seen": seen_deals,
+                "deals_json_response_count": (
+                    cdp.capture["deals_everyone_offers"]["json_response_count"] if cdp else 0
+                ),
+            },
+        )
         print("SBERKASSA_CAPTURE_TIMEOUT=YES", flush=True)
         return 1
     except Exception as exc:
         STATUS_FILE.write_text("SBERKASSA_CAPTURE_FAILED", encoding="utf-8")
+        write_diagnostic_report(
+            "SBERKASSA_CAPTURE_FAILED", phase, "unhandled_probe_exception",
+            {
+                "exception_type": type(exc).__name__,
+                "last_page_path": last_page_path,
+                "deals_page_seen": bool(last_page_path == "/deals"),
+            },
+        )
         print("SBERKASSA_CAPTURE_FAILED=%s" % type(exc).__name__, flush=True)
         return 1
     finally:
-        cdp.close()
+        if cdp is not None:
+            cdp.close()
 
 
 if __name__ == "__main__":
