@@ -236,6 +236,11 @@ class CDP:
                     blocked_reason = "non_get_method"
                 elif parsed.path.rstrip("/") == "/exchange":
                     blocked_reason = "exchange_page_out_of_scope"
+                elif parsed.path == "/public_deals/fetch" and (
+                    query.get("from", [""])[0] != "ERUB"
+                    or query.get("to", [""])[0] != "RUB"
+                ):
+                    blocked_reason = "wrong_or_missing_direction"
             self.next_id += 1
             if blocked_reason:
                 self.ws.send(json.dumps({
@@ -410,17 +415,19 @@ class CDP:
                     if (
                         page_key == "deals_everyone_offers"
                         and path == "/public_deals/fetch"
+                        and safe_query.get("from") == "ERUB"
+                        and safe_query.get("to") == "RUB"
                     ):
                         records = extract_erub_rub_offer_records(payload)
                         captured["offer_request"] = {
                             "path": path,
-                            "from": safe_query.get("from", ""),
-                            "to": safe_query.get("to", ""),
+                            "from": "ERUB",
+                            "to": "RUB",
                             "status": status,
                         }
                         captured["offer_records"] = records
                         print(
-                            "SBERKASSA_BACK_RATE_OFFERS captured=%s status=%s"
+                            "SBERKASSA_ERUB_RUB_OFFERS captured=%s status=%s"
                             % (len(records), status),
                             flush=True,
                         )
@@ -477,12 +484,26 @@ def main() -> int:
             "Fetch.enable",
             {"patterns": [{"urlPattern": "https://sberkassa.site/*", "requestStage": "Request"}]},
         )
+        # The site's own deals filter is driven by these two documented
+        # localStorage keys. Set the read-only page filter before site scripts
+        # initialize, so the first public-deals request is ERUB -> RUB.
+        cdp.command(
+            "Page.addScriptToEvaluateOnNewDocument",
+            {
+                "source": (
+                    "try { "
+                    "localStorage.setItem('currency_from', 'ERUB'); "
+                    "localStorage.setItem('currency_to', 'RUB'); "
+                    "} catch (_) {}"
+                )
+            },
+        )
         # Set the capture scope before navigation so the very first
         # page-originated JSON responses are attributed to the deals tab.
         cdp.current_path = "/deals"
         cdp.command("Page.navigate", {"url": "https://sberkassa.site/deals#tab-3"})
         print("SBERKASSA_PROBE_READY=YES", flush=True)
-        print("SBERKASSA_SCOPE=ERUB_RUB_CARDS_EITHER_DIRECTION", flush=True)
+        print("SBERKASSA_SCOPE=DEALS_TAB_ERUB_TO_RUB_ONLY", flush=True)
 
         # Test the restored browser profile first on the protected quote page.
         # A normal E-ID handoff is requested only if the page does not deliver
@@ -876,9 +897,11 @@ def main() -> int:
                 records = page_capture.get("offer_records", [])
                 expected_request = {
                     "path": "/public_deals/fetch",
+                    "from": "ERUB",
+                    "to": "RUB",
                     "status": 200,
                 }
-                if request.get("path") != expected_request["path"] or request.get("status") != expected_request["status"] or not records:
+                if request != expected_request or not records:
                     STATUS_FILE.write_text("SBERKASSA_CAPTURE_FAILED", encoding="utf-8")
                     write_diagnostic_report(
                         "SBERKASSA_CAPTURE_FAILED", "offer_capture_validation",
@@ -895,11 +918,19 @@ def main() -> int:
                     )
                     print(
                         "SBERKASSA_OFFERS_VALIDATION_FAILED request_ok=%s records=%s required_at_least=1"
-                        % (request.get("path") == expected_request["path"] and request.get("status") == expected_request["status"], len(records)),
+                        % (request == expected_request, len(records)),
                         flush=True,
                     )
                     return 1
-                normalized_offers = [dict(row) for row in records]
+                normalized_offers = [
+                    {
+                        "from_currency": "ERUB",
+                        "to_currency": "RUB",
+                        "back_rate": row.get("back_rate"),
+                        "create_time": row.get("create_time"),
+                    }
+                    for row in records
+                ]
                 quote = build_erub_rub_offer_quote(
                     {"offers": normalized_offers},
                     now=captured_at,
@@ -912,7 +943,7 @@ def main() -> int:
                         {
                             "matching_offer_count": quote.matching_offer_count,
                             "selected_offer_count": quote.selected_offer_count,
-                            "rate_field": "back_rate",
+                            "required_direction": "ERUB->RUB",
                             "freshness_rule_seconds": 900,
                         },
                     )
@@ -926,7 +957,7 @@ def main() -> int:
                     captured_at - quote.fresh_offer_created_at
                 ).total_seconds() if quote.fresh_offer_created_at else None
                 print(
-                    "SBERKASSA_BACK_RATE_VALIDATED offers=%s averaged=%s rate=%s newest_age_seconds=%.1f"
+                    "SBERKASSA_ERUB_RUB_VALIDATED offers=%s averaged=%s rate=%s newest_age_seconds=%.1f"
                     % (
                         quote.matching_offer_count,
                         quote.selected_offer_count,
@@ -939,7 +970,7 @@ def main() -> int:
                     "schema_version": 3,
                     "captured_at_utc": captured_at.isoformat(),
                     "source": "sberkassa.site",
-                    "quote_scope": "back_rate from ERUB/RUB or RUB/ERUB cards on /deals#tab-3; page filter ignored",
+                    "quote_scope": "ERUB->RUB offers on /deals#tab-3 only",
                     "read_only": True,
                     "pages": {
                         "deals_everyone_offers": {
@@ -952,6 +983,7 @@ def main() -> int:
                             "source_inventory": page_source_inventory.get("deals_everyone_offers", {}),
                             **page_capture,
                             "quote_validation": {
+                                "direction": "ERUB->RUB",
                                 "rate_field": "back_rate",
                                 "offer_count": quote.matching_offer_count,
                                 "averaged_offer_count": quote.selected_offer_count,
@@ -966,7 +998,7 @@ def main() -> int:
                         "The restored authenticated profile is tested first; manual E-ID is needed only when the session is no longer valid",
                         "Only the user-specified /deals#tab-3 page is opened; /exchange is never visited",
                         "Search includes JSON XHR/fetch responses, WebSocket/EventSource JSON frames, embedded JSON state, selected window state stores, DOM data attributes, numeric rate inputs, script paths, resource timing, and response cache metadata",
-                        "Only whitelisted numeric quote/time fields are retained; no raw stream frames, raw response bodies, or arbitrary page state is published",
+                        "Only whitelisted numeric quote/time fields and currency/direction identifiers are retained; no raw stream frames, raw response bodies, or arbitrary page state is published",
                         "No exchange rate is inferred from an unverified field",
                         "No raw response body, offer amounts, commissions, volumes, reserves, liquidity, or authentication material is published",
                         "DOM time metadata and allowlisted HTTP freshness/cache headers are diagnostic candidates only; they are not accepted as quote freshness until validated against a successful refresh",
@@ -980,8 +1012,8 @@ def main() -> int:
                     summary.write("\n## Sberkassa read-only page inspection\n")
                     summary.write("- The restored session was reused, or the user completed E-ID manually when required.\n")
                     summary.write("- Only https://sberkassa.site/deals#tab-3 was inspected in the shared Chromium profile.\n")
-                    summary.write("- Captured only ERUB/RUB and RUB/ERUB cards from /deals#tab-3; page filter was not changed or used for eligibility.\n")
-                    summary.write(f"- Validated the arithmetic mean of the first 20 eligible ERUB/RUB back_rate values: {quote.rate}.\n")
+                    summary.write("- Captured only the ERUB -> RUB public-deals response; other directions and /exchange requests are blocked.\n")
+                    summary.write(f"- Validated the arithmetic mean of the first 20 back_rate values: {quote.rate}.\n")
                     summary.write(f"- Freshness confirmed from server create_time: {freshest_age:.1f} seconds.\n")
                     summary.write("- No raw response body, cookies, session tokens, authorization headers, or offer amounts were published.\n")
                     summary.write(f"- Deals page update timestamp: {page_timestamps.get('deals_everyone_offers') or 'not found'}\n")
