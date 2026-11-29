@@ -98,7 +98,7 @@ class FourStepRunnerSyntaxTests(unittest.TestCase):
         self.assertIn("ALL_THREE_TABS_AUTHENTICATED", workflow)
         self.assertIn("(inputs.target == 'money_storage' || inputs.target == 'money_storage_auth')", workflow)
         self.assertIn("grep -qx 'money_storage' session-authenticated.txt", workflow)
-        self.assertIn("for attempt in 1; do", workflow)
+        self.assertIn("MONEY_STORAGE_SESSION_CHECK=1", workflow)
         self.assertIn("SESSION_CHECK_RESULT status=$STATUS exit=$RESULT", workflow)
 
     def test_sberkassa_manual_auth_keeps_browser_open_and_emits_failure_report(self):
