@@ -43,7 +43,7 @@ class SberkassaProbeSyntaxTests(unittest.TestCase):
         self.assertIn("SBERKASSA_ERUB_RUB_VALIDATED", source)
         self.assertIn("SBERKASSA_SESSION=RESTORED_PROFILE_REUSED", source)
         self.assertNotIn("SBERKASSA_AUTO_NAVIGATE=exchange", source)
-        self.assertIn("money-storage-profile-ready.txt", source)
+        self.assertIn("sberkassa-profile-ready.txt", source)
         self.assertIn("CHROMIUM_PROFILE_PERSISTENCE=ELIGIBLE_AFTER_SBERKASSA_AUTH", source)
         self.assertIn("session-authenticated.txt", source)
         self.assertIn('r"(rate|price|updated|timestamp|date|time)"', source)
