@@ -224,6 +224,15 @@ jobs:
           if-no-files-found: error
           retention-days: 1
  
+      - name: Publish Sberkassa exchange failure diagnostics
+        if: always() && hashFiles('sberkassa-exchange-diagnostic-report.json') != ''
+        uses: actions/upload-artifact@v5
+        with:
+          name: sberkassa-exchange-diagnostic-report
+          path: sberkassa-exchange-diagnostic-report.json
+          if-no-files-found: error
+          retention-days: 3
+
       - name: Publish Sberkassa exchange DOM diagnostics
         if: always() && hashFiles('sberkassa-exchange-dom-diagnostic.json') != ''
         uses: actions/upload-artifact@v5
