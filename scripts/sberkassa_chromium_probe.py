@@ -511,11 +511,15 @@ def main() -> int:
         print("SESSION_REUSE_CHECK=START", flush=True)
         print("EID_HANDOFF=WAITING_ONLY_IF_SESSION_EXPIRED", flush=True)
         phase = "authentication"
-        auth_timeout = 120 if os.environ.get("SBERKASSA_NONINTERACTIVE") == "1" else DEADLINE_SECONDS
-        auth_deadline = time.monotonic() + auth_timeout
+        noninteractive = os.environ.get("SBERKASSA_NONINTERACTIVE") == "1"
+        auth_deadline = time.monotonic() + 120 if noninteractive else None
+        if noninteractive:
+            print("SBERKASSA_AUTH_MODE=NONINTERACTIVE_120S", flush=True)
+        else:
+            print("SBERKASSA_AUTH_MODE=MANUAL_HANDOFF_WAIT; browser stays open until login", flush=True)
         callback_navigation_started = False
         session_ready = False
-        while time.monotonic() < auth_deadline:
+        while auth_deadline is None or time.monotonic() < auth_deadline:
             auth_state = cdp.command(
                 "Runtime.evaluate",
                 {
