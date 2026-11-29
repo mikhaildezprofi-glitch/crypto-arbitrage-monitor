@@ -98,39 +98,27 @@ class SberkassaProbeSyntaxTests(unittest.TestCase):
         self.assertNotIn("volume|reserve|commission", source)
 
 
-    def test_sberkassa_page_discovery_is_pre_navigation_and_sanitized(self):
+    def test_sberkassa_diagnostic_target_runs_page_selected_offers_collector(self):
         project_root = Path(__file__).resolve().parents[1]
-        script_path = project_root / "scripts" / "sberkassa_page_discovery.py"
-        source = script_path.read_text(encoding="utf-8")
-        compile(source, str(script_path), "exec")
-        self.assertIn('"Page.enable"', source)
-        self.assertIn('"Network.enable"', source)
-        self.assertIn('"Network.setCacheDisabled"', source)
-        self.assertIn('"Page.navigate"', source)
-        self.assertIn('https://sberkassa.site/deals#tab-3', source)
-        self.assertIn('"/public_deals/fetch"', source)
-        self.assertIn('"schema_paths"', source)
-        self.assertIn('"safe_samples"', source)
-        self.assertIn('SAFE_QUERY = {"from", "to", "offset", "limit"}', source)
-        self.assertIn('if SENSITIVE.search(name):', source)
-        self.assertNotIn('Network.getAllCookies', source)
-        self.assertNotIn('Authorization', source)
-        self.assertNotIn('localStorage.getItem', source)
-        self.assertNotIn('sessionStorage.getItem', source)
+        collector = (project_root / "scripts" / "sberkassa_chromium_probe.py").read_text(encoding="utf-8")
+        compile(collector, "sberkassa_chromium_probe.py", "exec")
+        self.assertIn('"https://sberkassa.site/deals#tab-3"', collector)
+        self.assertIn('"Page.navigate"', collector)
+        self.assertIn('"Fetch.enable"', collector)
+        self.assertIn('("RUB", "ERUB"): "back_rate"', collector)
+        self.assertIn('("ERUB", "RUB"): "rate"', collector)
+        self.assertIn("Average the source field selected by the page's actual currency direction", (project_root / "src" / "arbitrage_monitor" / "providers" / "sberkassa.py").read_text(encoding="utf-8"))
+        self.assertIn("Average the first 20 selected-field values", (project_root / "README.md").read_text(encoding="utf-8"))
+
+        runner = (project_root / "scripts" / "sberkassa_diagnostic_runner.sh").read_text(encoding="utf-8")
+        self.assertIn("python3 scripts/sberkassa_chromium_probe.py", runner)
+        self.assertNotIn("sberkassa_page_discovery.py", runner)
+        self.assertNotIn("/exchange", runner)
+
+        self.assertIn("about:blank", (project_root / "scripts" / "keep_browser_and_tunnel_alive.sh").read_text(encoding="utf-8"))
         workflow = (project_root / ".github" / "workflows" / "browserless-eid-handoff-stable.yml").read_text(encoding="utf-8")
-        runner = (project_root / "scripts" / "keep_browser_and_tunnel_alive.sh").read_text(encoding="utf-8")
         self.assertIn("- sberkassa_diagnostic", workflow)
-        self.assertIn("sberkassa-page-discovery.json", workflow)
-        self.assertIn('BRIDGE_SCRIPT="scripts/sberkassa_diagnostic_runner.sh"', runner)
-        diagnostic_runner = (project_root / "scripts" / "sberkassa_diagnostic_runner.sh").read_text(encoding="utf-8")
-        # The diagnostic must inspect /deals directly in its own browser
-        # session. It must not depend on, launch, or authenticate via /exchange.
-        self.assertIn("scripts/sberkassa_page_discovery.py", diagnostic_runner)
-        self.assertNotIn("sberkassa_exchange_chromium_probe.py", diagnostic_runner)
-        self.assertNotIn("SBERKASSA_EXCHANGE_SESSION_AUTHENTICATED", diagnostic_runner)
-        self.assertIn("Inspect the requested /deals page directly", diagnostic_runner)
-        self.assertIn("Authentication, if required", diagnostic_runner)
-        self.assertIn("SBERKASSA_DIAGNOSTIC_COMPLETE=YES", runner)
+        self.assertIn("sberkassa-current-inspection.json", workflow)
 
     def test_sberkassa_uses_the_agreed_independent_freshness_and_average_rules(self):
         project_root = Path(__file__).resolve().parents[1]
