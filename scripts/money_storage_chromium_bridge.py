@@ -832,8 +832,9 @@ def main() -> int:
                     print("MONEY_STORAGE_AUTHENTICATED route=storage.money/deals document_http=200 offers_json=200 page_course_and_currencies=visible", flush=True)
                     with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as summary:
                         summary.write("\n## Money Storage authorization completed\n")
-                        summary.write("- E-ID handoff returned to Money Storage; the protected /deals document and /api/get_wallets both returned HTTP 200.\n")
-                        summary.write("- The /public_deals/fetch offers endpoint was blocked; no quote values or freshness data were requested.\n")
+                        summary.write("- E-ID handoff returned to Money Storage and the page received valid USDT/ECR offers JSON.\n")
+                        summary.write("- The /deals page visibly displayed the course and both currencies.\n")
+                        summary.write("- The offers payload was validated in memory only; no offers snapshot was saved.\n")
                         summary.write("- Chromium profile is eligible for encrypted cache persistence.\n")
                     return 0
 
