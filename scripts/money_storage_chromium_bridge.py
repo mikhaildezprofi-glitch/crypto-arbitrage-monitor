@@ -40,6 +40,7 @@ from arbitrage_monitor.providers.money_storage_access import (
 DEBUG_ENDPOINT = "http://127.0.0.1:9222/json/list"
 STATUS_FILE = Path(os.environ.get("MONEY_STORAGE_STATUS_FILE", "/tmp/eid-auth-status"))
 SESSION_CHECK = os.environ.get("MONEY_STORAGE_SESSION_CHECK") == "1"
+AUTH_ONLY = os.environ.get("MONEY_STORAGE_AUTH_ONLY") == "1"
 NONINTERACTIVE = os.environ.get("MONEY_STORAGE_NONINTERACTIVE") == "1"
 RETURN_ONLY = os.environ.get("MONEY_STORAGE_RETURN_ONLY") == "1"
 FORM_INSPECTION = os.environ.get("MONEY_STORAGE_FORM_INSPECTION") == "1"
@@ -460,7 +461,7 @@ def main() -> int:
         cdp.command("Network.enable")
         # Capture the offers JSON from the page's own authenticated fetch. The
         # response is cloned asynchronously; the original response is untouched.
-        if not SESSION_CHECK and not RETURN_ONLY and not FORM_INSPECTION:
+        if not SESSION_CHECK and not AUTH_ONLY and not RETURN_ONLY and not FORM_INSPECTION:
             cdp.command(
                 "Page.addScriptToEvaluateOnNewDocument",
                 {
@@ -759,6 +760,29 @@ def main() -> int:
                 time.sleep(2)
                 continue
 
+            if AUTH_ONLY and host == "storage.money" and storage_page == "deals":
+                document_status = (
+                    cdp.storage_document_status
+                    if cdp.storage_document_path == parsed.path else None
+                )
+                if is_money_storage_authenticated_offers_page(
+                    current_url, status=document_status, title=title, body=body
+                ):
+                    Path(os.environ["GITHUB_WORKSPACE"], "money-storage-profile-ready.txt").write_text(
+                        "profile_ready\n", encoding="utf-8"
+                    )
+                    Path(os.environ["GITHUB_WORKSPACE"], "session-authenticated.txt").write_text(
+                        "money_storage\n", encoding="utf-8"
+                    )
+                    STATUS_FILE.write_text("AUTHENTICATED", encoding="utf-8")
+                    print("MONEY_STORAGE_AUTHENTICATED route=storage.money/deals document_http=200", flush=True)
+                    with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as summary:
+                        summary.write("\n## Money Storage authorization completed\n")
+                        summary.write("- E-ID handoff returned to Money Storage and the protected /deals page passed the session check.\n")
+                        summary.write("- No offers endpoint, quote values, or freshness data were requested.\n")
+                        summary.write("- Chromium profile is eligible for encrypted cache persistence.\n")
+                    return 0
+
             if FORM_INSPECTION and host == "storage.money" and storage_page == "deals":
                 document_status = (
                     cdp.storage_document_status
@@ -867,7 +891,7 @@ def main() -> int:
             # Access-only phases must never fall through to the legacy quote reader.
             # A page that fails the access predicate is a failed/unknown check, not
             # permission to read the offers API.
-            if RETURN_ONLY or SESSION_CHECK or FORM_INSPECTION:
+            if AUTH_ONLY or RETURN_ONLY or SESSION_CHECK or FORM_INSPECTION:
                 time.sleep(2)
                 continue
 
