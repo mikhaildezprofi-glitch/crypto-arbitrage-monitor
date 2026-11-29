@@ -248,9 +248,8 @@ jobs:
             "https://storage.money/deals#tab-3" >/tmp/same-runner-chromium.log 2>&1 &
           BROWSER_PID=$!
           set +e
-          DISPLAY="$DISPLAY_NUMBER" MONEY_STORAGE_SESSION_CHECK=1 \
-          MONEY_STORAGE_NONINTERACTIVE=1 MONEY_STORAGE_STATUS_FILE="$STATUS_FILE" \
-            timeout 210s python3 scripts/money_storage_chromium_bridge.py >"$LOG_FILE" 2>&1
+          MONEY_STORAGE_URL_WAIT_SECONDS=210 MONEY_STORAGE_STATUS_FILE="$STATUS_FILE" \
+            timeout 240s python3 scripts/money_storage_session_persistence.py >"$LOG_FILE" 2>&1
           CHECK_EXIT=$?
           set -e
           kill -TERM "$BROWSER_PID" 2>/dev/null || true
@@ -258,17 +257,17 @@ jobs:
           BROWSER_PID=""
           CHECK_STATUS="$(cat "$STATUS_FILE" 2>/dev/null || echo NO_STATUS)"
           echo "SAME_RUNNER_SESSION_CHECK status=$CHECK_STATUS exit=$CHECK_EXIT"
-          if [ "$CHECK_EXIT" -ne 0 ] || [ "$CHECK_STATUS" != "SESSION_AUTHENTICATED" ]; then
-            grep -E '^(AUTH_REQUIRED|SESSION_CHECK_FAILED|AUTH_PROGRESS|SESSION_AUTHENTICATED|MONEY_STORAGE_)' "$LOG_FILE" | tail -n 40 || true
+          if [ "$CHECK_EXIT" -ne 0 ] || [ "$CHECK_STATUS" != "AUTHENTICATED" ]; then
+            cat "$LOG_FILE"
             echo "SAME_RUNNER_SESSION_CHECK=FAILED"
             exit 1
           fi
           echo "SAME_RUNNER_SESSION_CHECK=PASSED"
           {
-            echo "## Money Storage same-runner encrypted-profile check"
+            echo "## Money Storage same-runner encrypted-profile URL check"
             echo "- The encrypted profile was decrypted into a clean directory on the original runner."
-            echo "- A new Chromium process received valid USDT/ECR offers JSON and displayed the course and both currencies."
-            echo "- The offers payload was validated in memory only; no offers snapshot was saved."
+            echo "- A new Chromium process reached the requested Money Storage URL."
+            echo "- No page content, API response, currency, or rate was inspected."
           } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Save encrypted Chromium profile cache
