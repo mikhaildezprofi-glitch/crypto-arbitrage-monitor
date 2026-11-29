@@ -420,7 +420,7 @@ class CDP:
                         }
                         captured["offer_records"] = records
                         print(
-                            "SBERKASSA_ERUB_RUB_OFFERS captured=%s status=%s"
+                            "SBERKASSA_BACK_RATE_OFFERS captured=%s status=%s"
                             % (len(records), status),
                             flush=True,
                         )
@@ -890,7 +890,7 @@ def main() -> int:
                 records = page_capture.get("offer_records", [])
                 expected_request = {
                     "path": "/public_deals/fetch",
-                                        "status": 200,
+                    "status": 200,
                 }
                 if request.get("path") != expected_request["path"] or request.get("status") != expected_request["status"] or not records:
                     STATUS_FILE.write_text("SBERKASSA_CAPTURE_FAILED", encoding="utf-8")
@@ -909,7 +909,7 @@ def main() -> int:
                     )
                     print(
                         "SBERKASSA_OFFERS_VALIDATION_FAILED request_ok=%s records=%s required_at_least=1"
-                        % (request == expected_request, len(records)),
+                        % (request.get("path") == expected_request["path"] and request.get("status") == expected_request["status"], len(records)),
                         flush=True,
                     )
                     return 1
@@ -934,7 +934,7 @@ def main() -> int:
                         {
                             "matching_offer_count": quote.matching_offer_count,
                             "selected_offer_count": quote.selected_offer_count,
-                            "required_direction": "ERUB->RUB",
+                            "rate_field": "back_rate",
                             "freshness_rule_seconds": 900,
                         },
                     )
@@ -948,7 +948,7 @@ def main() -> int:
                     captured_at - quote.fresh_offer_created_at
                 ).total_seconds() if quote.fresh_offer_created_at else None
                 print(
-                    "SBERKASSA_ERUB_RUB_VALIDATED offers=%s averaged=%s rate=%s newest_age_seconds=%.1f"
+                    "SBERKASSA_BACK_RATE_VALIDATED offers=%s averaged=%s rate=%s newest_age_seconds=%.1f"
                     % (
                         quote.matching_offer_count,
                         quote.selected_offer_count,
@@ -961,7 +961,7 @@ def main() -> int:
                     "schema_version": 3,
                     "captured_at_utc": captured_at.isoformat(),
                     "source": "sberkassa.site",
-                    "quote_scope": "ERUB->RUB offers on /deals#tab-3 only",
+                    "quote_scope": "back_rate from offer cards on /deals#tab-3; displayed direction preserved",
                     "read_only": True,
                     "pages": {
                         "deals_everyone_offers": {
@@ -974,7 +974,7 @@ def main() -> int:
                             "source_inventory": page_source_inventory.get("deals_everyone_offers", {}),
                             **page_capture,
                             "quote_validation": {
-                                "direction": "ERUB->RUB",
+                                "direction": request.get("from", "") + "->" + request.get("to", ""),
                                 "rate_field": "back_rate",
                                 "offer_count": quote.matching_offer_count,
                                 "averaged_offer_count": quote.selected_offer_count,
@@ -1003,7 +1003,7 @@ def main() -> int:
                     summary.write("\n## Sberkassa read-only page inspection\n")
                     summary.write("- The restored session was reused, or the user completed E-ID manually when required.\n")
                     summary.write("- Only https://sberkassa.site/deals#tab-3 was inspected in the shared Chromium profile.\n")
-                    summary.write("- Captured only the ERUB -> RUB public-deals response; other directions and /exchange requests are blocked.\n")
+                    summary.write("- Captured the public-deals response in its displayed direction; every card back_rate is retained.\n")
                     summary.write(f"- Validated the arithmetic mean of the first 20 back_rate values: {quote.rate}.\n")
                     summary.write(f"- Freshness confirmed from server create_time: {freshest_age:.1f} seconds.\n")
                     summary.write("- No raw response body, cookies, session tokens, authorization headers, or offer amounts were published.\n")
