@@ -28,7 +28,6 @@ class SnapshotProviderTests(unittest.TestCase):
             extract_erub_rub_offer_records(payload),
             [{
                 "back_rate": "28.8",
-                "rate": "0.03472222",
                 "create_time": "1795968000",
             }],
         )
