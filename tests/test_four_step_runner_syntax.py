@@ -96,10 +96,10 @@ class FourStepRunnerSyntaxTests(unittest.TestCase):
         self.assertIn("hashFiles('shared-session-authenticated-tabs.txt') != ''", workflow)
         self.assertNotIn("hashFiles('auth-collection-complete.txt') != ''", workflow)
         self.assertIn("ALL_THREE_TABS_AUTHENTICATED", workflow)
-        self.assertIn("inputs.target == 'money_storage' && hashFiles('money-storage-profile-ready.txt') != ''", workflow)
+        self.assertIn("(inputs.target == 'money_storage' || inputs.target == 'money_storage_auth')", workflow)
         self.assertIn("grep -qx 'money_storage' session-authenticated.txt", workflow)
         self.assertIn("for attempt in 1; do", workflow)
-        self.assertIn("SESSION_CHECK_RESULT=1_OF_1_SUCCESS", workflow)
+        self.assertIn("SESSION_CHECK_RESULT status=$STATUS exit=$RESULT", workflow)
 
     def test_sberkassa_manual_auth_keeps_browser_open_and_emits_failure_report(self):
         root = Path(__file__).resolve().parents[1]
