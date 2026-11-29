@@ -99,7 +99,8 @@ class SberkassaExchangeProbeTests(unittest.TestCase):
         self.assertIn("timeout-minutes: 35", workflow)
         self.assertIn("seq 1 900", workflow)
         self.assertIn("inputs.target != ''", workflow)
-        self.assertIn('BRIDGE_SCRIPT="scripts/sberkassa_chromium_probe.py"', workflow)
+        self.assertIn('BRIDGE_SCRIPT="scripts/sberkassa_auth_only.py"', workflow)
+        self.assertFalse((root / "scripts" / "sberkassa_chromium_probe.py").exists())
 
 
     def test_three_tab_auth_only_probe_is_read_only_and_checks_exact_tabs(self):
@@ -199,13 +200,16 @@ class SberkassaExchangeProbeTests(unittest.TestCase):
         self.assertIn("CHROMIUM_SHARED_PROFILE=YES", shared)
         self.assertIn("ALL_THREE_SHARED_BROWSER_TABS_COMPLETE=YES", shared)
         money = (root / "scripts" / "money_storage_chromium_bridge.py").read_text(encoding="utf-8")
-        deals = (root / "scripts" / "sberkassa_chromium_probe.py").read_text(encoding="utf-8")
+        deals = (root / "scripts" / "sberkassa_auth_only.py").read_text(encoding="utf-8")
         exchange = (root / "scripts" / "sberkassa_exchange_chromium_probe.py").read_text(encoding="utf-8")
         self.assertIn('urlparse(item.get("url", "")).hostname == "storage.money"', money)
-        self.assertIn('urlparse(item.get("url", "")).hostname == "sberkassa.site"', deals)
+        self.assertIn('hostname == "sberkassa.site"', deals)
+        self.assertIn("return sorted(", deals)
+        self.assertIn("Page.enable", deals)
+        self.assertNotIn("Network.enable", deals)
         self.assertIn('urlparse(x.get("url", "")).path.rstrip("/") == "/exchange"', exchange)
         self.assertNotIn("targets[0]", money)
-        self.assertNotIn("targets[0]", deals)
+        self.assertIn("NavigationObserver(targets[0])", deals)
         self.assertNotIn("targets[0]", exchange)
 
 
