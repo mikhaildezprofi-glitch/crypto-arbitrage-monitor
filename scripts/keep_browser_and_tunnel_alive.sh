@@ -314,6 +314,47 @@ if [ -z "$CDP_READY" ]; then
 fi
 echo "STANDALONE_CHROMIUM_HEALTHCHECK=OK"
 
+if [ "$TARGET" = "sberkassa_all" ]; then
+  # A restored Chromium profile may contain tabs from a previous run.
+  # Enforce an exchange-only starting state before any collector attaches.
+  python3 - <<'PY'
+import json, time, urllib.request
+from urllib.parse import quote, urlparse
+base = "http://127.0.0.1:9222"
+expected = "https://sberkassa.site/exchange"
+def pages():
+    with urllib.request.urlopen(base + "/json/list", timeout=5) as response:
+        return [p for p in json.load(response) if p.get("type") == "page" and p.get("id")]
+def matches(url):
+    actual, wanted = urlparse(url or ""), urlparse(expected)
+    return actual.hostname == wanted.hostname and actual.path.rstrip("/") == wanted.path.rstrip("/")
+page = next((p for p in pages() if matches(p.get("url"))), None)
+if page is None:
+    request = urllib.request.Request(base + "/json/new?" + quote(expected, safe=":/?=&"), method="PUT")
+    with urllib.request.urlopen(request, timeout=8) as response:
+        target_id = json.load(response)["id"]
+    for _ in range(20):
+        time.sleep(1)
+        page = next((p for p in pages() if p.get("id") == target_id), None)
+        if page and matches(page.get("url")):
+            break
+if not page or not matches(page.get("url")):
+    raise SystemExit("SBERKASSA_EXCHANGE_TAB_OPEN_FAILED")
+for other in pages():
+    if other["id"] == page["id"]:
+        continue
+    try:
+        urllib.request.urlopen(base + "/json/close/" + quote(other["id"], safe=""), timeout=3).read()
+    except Exception:
+        pass
+remaining = pages()
+if len(remaining) != 1 or not matches(remaining[0].get("url")):
+    raise SystemExit("SBERKASSA_EXCHANGE_ONLY_START_STATE_NOT_CONFIRMED")
+print("SBERKASSA_INITIAL_EXCHANGE_TAB_ONLY=VERIFIED", flush=True)
+print("SBERKASSA_DEALS_TAB_DEFERRED_UNTIL_EXCHANGE_COMPLETE=YES", flush=True)
+PY
+fi
+
 if [ "$TARGET" = "all" ] || [ "$TARGET" = "browser_tabs_only" ] || [ "$TARGET" = "auth_only" ] || [ "$TARGET" = "discovery_only" ]; then
   # Reuse Chromium's existing startup pages whenever possible. Never close every
 # page target: doing so can make Chromium exit and drop the CDP listener.
