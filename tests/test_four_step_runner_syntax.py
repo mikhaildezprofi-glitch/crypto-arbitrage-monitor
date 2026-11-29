@@ -61,6 +61,22 @@ class FourStepRunnerSyntaxTests(unittest.TestCase):
         self.assertIn("SHARED_PROFILE_AUTHENTICATION_MARKERS=ALL_THREE_VERIFIED", reusable)
 
 
+    def test_sberkassa_combined_target_runs_only_two_collectors_in_one_profile(self):
+        root = Path(__file__).resolve().parents[1]
+        workflow = (root / ".github" / "workflows" / "browserless-eid-handoff-stable.yml").read_text(encoding="utf-8")
+        browser = (root / "scripts" / "keep_browser_and_tunnel_alive.sh").read_text(encoding="utf-8")
+        self.assertIn("- sberkassa_all", workflow)
+        self.assertIn("inputs.target == 'sberkassa_all'", workflow)
+        self.assertIn('PROFILE_SCOPE:', workflow)
+        self.assertIn('elif [ "$TARGET" = "sberkassa_all" ]; then', browser)
+        self.assertIn('EXTRA_START_URLS=("https://sberkassa.site/deals#tab-3")', browser)
+        self.assertIn('CHROMIUM_START_URL="https://sberkassa.site/exchange"', browser)
+        self.assertIn("SBERKASSA_STATUS_FILE=/tmp/sberkassa-sell-status", browser)
+        self.assertIn("SBERKASSA_EXCHANGE_STATUS_FILE=/tmp/sberkassa-exchange-status", browser)
+        self.assertIn("SBERKASSA_BOTH_COLLECTORS_COMPLETE=YES", browser)
+        self.assertIn("SBERKASSA_PROFILE_AUTHENTICATION_MARKER=VERIFIED", browser)
+        self.assertNotIn('MONEY_STORAGE_STATUS_FILE=/tmp/money-storage-status \\\n    python3 scripts/money_storage_chromium_bridge.py', browser[browser.index('if [ "$TARGET" = "sberkassa_all" ]; then'):browser.index('elif [ "$TARGET" = "all" ]; then')])
+
     def test_money_storage_auth_requires_initialized_protected_currency_controls(self):
         root = Path(__file__).resolve().parents[1]
         probe = (root / "scripts" / "shared_browser_auth_probe.py").read_text(encoding="utf-8")
