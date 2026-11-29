@@ -100,7 +100,7 @@ class SberkassaProbeSyntaxTests(unittest.TestCase):
         self.assertIn("save that raw batch as captured page data but do not publish an ERUB/RUB quote", readme)
         self.assertIn("15 minutes before collection", readme)
         self.assertIn("regardless of their creation times", readme)
-        self.assertIn("arithmetic mean of `back_rate`", readme)
+        self.assertIn("Average the first 20 `back_rate` values", readme)
         self.assertIn("`rate` is retained as source data but is not used in the average", readme)
         self.assertIn("single rate", readme)
 
