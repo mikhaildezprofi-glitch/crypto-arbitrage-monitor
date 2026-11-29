@@ -59,6 +59,8 @@ jobs:
       CHROMIUM_PROFILE_PASSPHRASE: ${{ secrets.CHROMIUM_PROFILE_PASSPHRASE }}
       CLOUDFLARE_TUNNEL_TOKEN: ${{ secrets.CLOUDFLARE_TUNNEL_TOKEN }}
       CLOUDFLARE_TUNNEL_HOSTNAME: ${{ vars.CLOUDFLARE_TUNNEL_HOSTNAME }}
+      # Sberkassa deals and exchange share only their own encrypted browser profile.
+      PROFILE_SCOPE: ${{ (inputs.target == 'sberkassa' || inputs.target == 'sberkassa_exchange' || (inputs.target == '' && github.event_name == 'push')) && 'sberkassa' || 'money_storage' }}
     steps:
       - uses: actions/checkout@v5
         with:
@@ -78,13 +80,13 @@ jobs:
       - name: Restore encrypted Chromium profile cache
         uses: actions/cache/restore@v4
         with:
-          path: ${{ runner.temp }}/chromium-profile-money_storage.gpg
-          key: ${{ runner.os }}-chromium-profile-money_storage-${{ github.ref_name }}-${{ inputs.target || 'manual' }}-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/chromium-profile-${{ env.PROFILE_SCOPE }}.gpg
+          key: ${{ runner.os }}-chromium-profile-${{ env.PROFILE_SCOPE }}-${{ github.ref_name }}-${{ github.run_id }}-${{ github.run_attempt }}
           # pull_request runs use refs/pull/<number>/merge. Restore from the
           # target branch cache instead; PR cache scope can read base-branch caches.
           # Omit target from the prefix because all targets share one Chromium profile.
           restore-keys: |
-            ${{ runner.os }}-chromium-profile-money_storage-${{ github.event.pull_request.base.ref || github.ref_name }}-
+            ${{ runner.os }}-chromium-profile-${{ env.PROFILE_SCOPE }}-${{ github.event.pull_request.base.ref || github.ref_name }}-
 
       - name: Install browser and tunnel dependencies
         shell: bash
@@ -102,20 +104,20 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          PROFILE_ARCHIVE="${RUNNER_TEMP}/chromium-profile-money_storage.gpg"
+          PROFILE_ARCHIVE="${RUNNER_TEMP}/chromium-profile-${PROFILE_SCOPE}.gpg"
           mkdir -p /tmp/eid-chromium-profile
           if [ -f "$PROFILE_ARCHIVE" ]; then
             exec 3<<<"$CHROMIUM_PROFILE_PASSPHRASE"
             gpg --batch --yes --pinentry-mode loopback --passphrase-fd 3 \
-              --output "${RUNNER_TEMP}/chromium-profile-money_storage.tar.gz" \
+              --output "${RUNNER_TEMP}/chromium-profile-${PROFILE_SCOPE}.tar.gz" \
               --decrypt "$PROFILE_ARCHIVE"
             exec 3<&-
-            if tar -tzf "${RUNNER_TEMP}/chromium-profile-money_storage.tar.gz" | grep -Eq '(^/|(^|/)\\.\\.(/|$))'; then
+            if tar -tzf "${RUNNER_TEMP}/chromium-profile-${PROFILE_SCOPE}.tar.gz" | grep -Eq '(^/|(^|/)\\.\\.(/|$))'; then
               echo "Unsafe path found in encrypted profile archive"
               exit 1
             fi
-            tar -xzf "${RUNNER_TEMP}/chromium-profile-money_storage.tar.gz" -C /tmp/eid-chromium-profile
-            rm -f "${RUNNER_TEMP}/chromium-profile-money_storage.tar.gz"
+            tar -xzf "${RUNNER_TEMP}/chromium-profile-${PROFILE_SCOPE}.tar.gz" -C /tmp/eid-chromium-profile
+            rm -f "${RUNNER_TEMP}/chromium-profile-${PROFILE_SCOPE}.tar.gz"
             echo "CHROMIUM_PROFILE_CACHE=RESTORED_AND_DECRYPTED"
             echo "CHROMIUM_PROFILE_RESTORED=1" >> "$GITHUB_ENV"
           else
@@ -137,7 +139,7 @@ jobs:
         id: encrypt-profile
         # Promote only after the selected scope has a positive authentication
         # marker: one Money Storage tab, or all three tabs for shared workflows.
-        if: success() && ((inputs.target == 'auth_only' || inputs.target == 'all') && hashFiles('shared-session-authenticated-tabs.txt') != '' || (inputs.target == 'money_storage' || inputs.target == 'money_storage_auth') && hashFiles('money-storage-profile-ready.txt') != '' && hashFiles('session-authenticated.txt') != '')
+        if: success() && (((inputs.target == 'auth_only' || inputs.target == 'all') && hashFiles('shared-session-authenticated-tabs.txt') != '') || ((inputs.target == 'money_storage' || inputs.target == 'money_storage_auth') && hashFiles('money-storage-profile-ready.txt') != '' && hashFiles('session-authenticated.txt') != '') || ((inputs.target == 'sberkassa' || inputs.target == 'sberkassa_exchange' || (inputs.target == '' && github.event_name == 'push')) && hashFiles('sberkassa-profile-ready.txt') != '' && hashFiles('session-authenticated.txt') != ''))
         shell: bash
         run: |
           set -euo pipefail
@@ -152,6 +154,12 @@ jobs:
               exit 1
             fi
             echo "CHROMIUM_PROFILE_SAVE_GUARD=MONEY_STORAGE_AUTHENTICATED"
+          elif [ "${{ inputs.target }}" = "sberkassa" ] || [ "${{ inputs.target }}" = "sberkassa_exchange" ] || { [ -z "${{ inputs.target }}" ] && [ "${{ github.event_name }}" = "push" ]; }; then
+            if ! grep -qx 'sberkassa' session-authenticated.txt || [ ! -s sberkassa-profile-ready.txt ]; then
+              echo "CHROMIUM_PROFILE_SAVE_BLOCKED: Sberkassa authorization was not confirmed"
+              exit 1
+            fi
+            echo "CHROMIUM_PROFILE_SAVE_GUARD=SBERKASSA_AUTHENTICATED"
           else
             AUTH_STATUS="$(cat /tmp/shared-browser-auth-status 2>/dev/null || true)"
             if [ "$AUTH_STATUS" != "ALL_THREE_TABS_AUTHENTICATED" ]; then
@@ -166,8 +174,8 @@ jobs:
             fi
             echo "CHROMIUM_PROFILE_SAVE_GUARD=ALL_THREE_TABS_AUTHENTICATED"
           fi
-          PROFILE_ARCHIVE="${RUNNER_TEMP}/chromium-profile-money_storage.tar.gz"
-          ENCRYPTED_PROFILE="${RUNNER_TEMP}/chromium-profile-money_storage.gpg"
+          PROFILE_ARCHIVE="${RUNNER_TEMP}/chromium-profile-${PROFILE_SCOPE}.tar.gz"
+          ENCRYPTED_PROFILE="${RUNNER_TEMP}/chromium-profile-${PROFILE_SCOPE}.gpg"
           # The complete encrypted profile carries cookies and site storage.
           # Chromium session-restore files are optional and are not required
           # to preserve authenticated website sessions across runners.
@@ -274,8 +282,8 @@ jobs:
         if: steps.encrypt-profile.outcome == 'success'
         uses: actions/cache/save@v4
         with:
-          path: ${{ runner.temp }}/chromium-profile-money_storage.gpg
-          key: ${{ runner.os }}-chromium-profile-money_storage-${{ github.ref_name }}-${{ inputs.target || 'manual' }}-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/chromium-profile-${{ env.PROFILE_SCOPE }}.gpg
+          key: ${{ runner.os }}-chromium-profile-${{ env.PROFILE_SCOPE }}-${{ github.ref_name }}-${{ github.run_id }}-${{ github.run_attempt }}
 
       - name: Publish complete protected-page discovery artifacts
         if: always() && hashFiles('protected-pages-discovery/**') != ''
