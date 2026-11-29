@@ -59,16 +59,15 @@ STATE_EXPRESSION = """(() => {
   const to = document.querySelector('#select_to');
   const fromOptions = from?.tomselect?.options || {};
   const toOptions = to?.tomselect?.options || {};
-  const moneyRequiredCurrencyOptionsReady = !!(
-    Object.prototype.hasOwnProperty.call(fromOptions, 'ECR')
-    && Object.prototype.hasOwnProperty.call(toOptions, 'USDT')
-  );
+  // Authentication is independent of the selected pair. Tom Select keys may be provider IDs.
   const moneyCurrencyFormReady = !!(
     visible(from) && visible(to) && from.tomselect && to.tomselect
-    && moneyRequiredCurrencyOptionsReady
     && typeof from.tomselect.setValue === 'function'
     && typeof to.tomselect.setValue === 'function'
+    && typeof from.tomselect.getValue === 'function'
+    && typeof to.tomselect.getValue === 'function'
   );
+  const moneyRequiredCurrencyOptionsReady = null;
   const sberkassaDealsMarker = /курс\s*:/i.test(body) && /\berub\b/i.test(body) && (/\brub\b/i.test(body) || /рубл/i.test(body));
   const exchangeFrom = document.querySelector('#currency_fromSelectBoxIt');
   const exchangeTo = document.querySelector('#currency_toSelectBoxIt');
@@ -210,7 +209,7 @@ def diagnostic(key: tuple[str, str], state: dict) -> str:
 def main() -> int:
     print("SHARED_AUTH_PROBE=STARTED", flush=True)
     print("SHARED_AUTH_SCOPE=THREE_TABS_NO_QUOTE_COLLECTION", flush=True)
-    print("SHARED_AUTH_DETECTION=MONEY_STORAGE_REQUIRES_ECR_USDT_OPTIONS; SBERKASSA_SESSIONS_CHECKED_INDEPENDENTLY", flush=True)
+    print("SHARED_AUTH_DETECTION=PROTECTED_PAGE_AND_CURRENCY_CONTROLS_ONLY; PAIR_SELECTION_IS_A_SEPARATE_COLLECTION_STEP", flush=True)
     print("SHARED_AUTH_POST_EID_REDIRECT=AUTOMATIC_RETURN_TO_PROTECTED_ROUTE", flush=True)
     deadline = time.monotonic() + DEADLINE_SECONDS
     last_report = 0.0
