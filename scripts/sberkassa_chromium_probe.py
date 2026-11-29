@@ -36,7 +36,7 @@ STATUS_FILE = Path(os.environ.get("SBERKASSA_STATUS_FILE", "/tmp/eid-auth-status
 DIAGNOSTIC_FILE = Path(os.environ.get(
     "SBERKASSA_DIAGNOSTIC_FILE", "sberkassa-diagnostic-report.json"
 ))
-DEADLINE_SECONDS = 1800
+DEADLINE_SECONDS = 300  # 5-minute maximum for page-selected offers capture
 MAX_BODY_BYTES = 1_000_000
 VALUE_KEYS = re.compile(
     r"(rate|price|updated|timestamp|date|time)",
