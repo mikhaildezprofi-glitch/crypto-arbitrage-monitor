@@ -181,6 +181,91 @@ jobs:
           chmod 600 "$ENCRYPTED_PROFILE"
           echo "CHROMIUM_PROFILE_CACHE=ENCRYPTED"
 
+      - name: Same-runner restore check using the encrypted profile
+        if: steps.encrypt-profile.outcome == 'success' && inputs.target == 'money_storage_auth'
+        continue-on-error: true
+        shell: bash
+        timeout-minutes: 7
+        run: |
+          set -euo pipefail
+          SOURCE_ARCHIVE="${RUNNER_TEMP}/chromium-profile-money_storage.tar.gz"
+          ENCRYPTED_PROFILE="${RUNNER_TEMP}/chromium-profile-money_storage.gpg"
+          SOURCE_DIR="/tmp/money-storage-same-runner-source"
+          PROFILE_DIR="/tmp/money-storage-same-runner-profile"
+          STATUS_FILE="/tmp/money-storage-same-runner-status"
+          LOG_FILE="/tmp/money-storage-same-runner-check.log"
+          DISPLAY_NUMBER=":100"
+          if [ ! -s "$ENCRYPTED_PROFILE" ]; then
+            echo "SAME_RUNNER_CHECK_PROFILE_ARCHIVE_MISSING"
+            exit 1
+          fi
+          rm -rf "$SOURCE_DIR" "$PROFILE_DIR"
+          mkdir -p "$SOURCE_DIR" "$PROFILE_DIR"
+          exec 3<<<"$CHROMIUM_PROFILE_PASSPHRASE"
+          gpg --batch --yes --pinentry-mode loopback --passphrase-fd 3 \
+            --output "$SOURCE_ARCHIVE" --decrypt "$ENCRYPTED_PROFILE"
+          exec 3<&-
+          if tar -tzf "$SOURCE_ARCHIVE" | grep -Eq '(^/|(^|/)\.\.(/|$))'; then
+            echo "SAME_RUNNER_CHECK_UNSAFE_PROFILE_ARCHIVE"
+            exit 1
+          fi
+          tar -xzf "$SOURCE_ARCHIVE" -C "$SOURCE_DIR"
+          rm -f "$SOURCE_ARCHIVE"
+          cp -a "$SOURCE_DIR/." "$PROFILE_DIR/"
+          rm -rf "$SOURCE_DIR"
+          rm -f "$PROFILE_DIR/SingletonLock" "$PROFILE_DIR/SingletonCookie" "$PROFILE_DIR/SingletonSocket"
+          Xvfb "$DISPLAY_NUMBER" -screen 0 1440x900x24 -ac +extension RANDR >/tmp/same-runner-xvfb.log 2>&1 &
+          XVFB_PID=$!
+          BROWSER_PID=""
+          cleanup_same_runner() {
+            if [ -n "$BROWSER_PID" ]; then
+              kill -TERM "$BROWSER_PID" 2>/dev/null || true
+              wait "$BROWSER_PID" 2>/dev/null || true
+            fi
+            kill "$XVFB_PID" 2>/dev/null || true
+          }
+          trap cleanup_same_runner EXIT
+          for i in $(seq 1 30); do
+            if xdpyinfo -display "$DISPLAY_NUMBER" >/dev/null 2>&1; then break; fi
+            sleep 1
+          done
+          xdpyinfo -display "$DISPLAY_NUMBER" >/dev/null 2>&1
+          CHROMIUM_BIN="$(find "$HOME/.cache/ms-playwright" -type f -name chrome -perm -111 | head -n 1)"
+          if [ -z "$CHROMIUM_BIN" ]; then
+            echo "SAME_RUNNER_CHECK_CHROMIUM_MISSING"
+            exit 1
+          fi
+          DISPLAY="$DISPLAY_NUMBER" "$CHROMIUM_BIN" \
+            --no-sandbox --disable-dev-shm-usage --no-first-run --no-default-browser-check \
+            --password-store=basic --remote-debugging-address=127.0.0.1 \
+            --remote-debugging-port=9222 --remote-allow-origins=* \
+            --user-data-dir="$PROFILE_DIR" --window-size=1440,900 \
+            "https://storage.money/deals#tab-3" >/tmp/same-runner-chromium.log 2>&1 &
+          BROWSER_PID=$!
+          set +e
+          DISPLAY="$DISPLAY_NUMBER" MONEY_STORAGE_SESSION_CHECK=1 \
+          MONEY_STORAGE_NONINTERACTIVE=1 MONEY_STORAGE_STATUS_FILE="$STATUS_FILE" \
+            timeout 210s python3 scripts/money_storage_chromium_bridge.py >"$LOG_FILE" 2>&1
+          CHECK_EXIT=$?
+          set -e
+          kill -TERM "$BROWSER_PID" 2>/dev/null || true
+          wait "$BROWSER_PID" 2>/dev/null || true
+          BROWSER_PID=""
+          CHECK_STATUS="$(cat "$STATUS_FILE" 2>/dev/null || echo NO_STATUS)"
+          echo "SAME_RUNNER_SESSION_CHECK status=$CHECK_STATUS exit=$CHECK_EXIT"
+          if [ "$CHECK_EXIT" -ne 0 ] || [ "$CHECK_STATUS" != "SESSION_AUTHENTICATED" ]; then
+            grep -E '^(AUTH_REQUIRED|SESSION_CHECK_FAILED|AUTH_PROGRESS|SESSION_AUTHENTICATED|MONEY_STORAGE_)' "$LOG_FILE" | tail -n 40 || true
+            echo "SAME_RUNNER_SESSION_CHECK=FAILED"
+            exit 1
+          fi
+          echo "SAME_RUNNER_SESSION_CHECK=PASSED"
+          {
+            echo "## Money Storage same-runner encrypted-profile check"
+            echo "- The encrypted profile was decrypted into a clean directory on the original runner."
+            echo "- A new Chromium process opened the protected /deals page and confirmed the existing session."
+            echo "- No offers API, quote values, or freshness data were requested."
+          } >> "$GITHUB_STEP_SUMMARY"
+
       - name: Save encrypted Chromium profile cache
         if: steps.encrypt-profile.outcome == 'success'
         uses: actions/cache/save@v4
