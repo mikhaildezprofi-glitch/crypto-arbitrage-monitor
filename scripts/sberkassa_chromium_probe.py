@@ -607,6 +607,7 @@ def main() -> int:
         (workspace / "session-authenticated.txt").write_text("sberkassa\n", encoding="utf-8")
         (workspace / "money-storage-profile-ready.txt").write_text("profile_ready\n", encoding="utf-8")
         print("SBERKASSA_SESSION_AUTHENTICATED=YES", flush=True)
+        STATUS_FILE.write_text("SBERKASSA_SESSION_AUTHENTICATED", encoding="utf-8")
         print("CHROMIUM_PROFILE_PERSISTENCE=ELIGIBLE_AFTER_SBERKASSA_AUTH", flush=True)
 
         phase = "offers_capture"
