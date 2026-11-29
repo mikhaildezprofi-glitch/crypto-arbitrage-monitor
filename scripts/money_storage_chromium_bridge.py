@@ -233,13 +233,11 @@ class CDP:
                 rows = payload.get("data") if isinstance(payload, dict) else None
                 if not isinstance(rows, list):
                     continue
-                matching_rows = sum(1 for row in rows if isinstance(row, dict)
-                    and str(row.get("src_currency", "")).upper() == "ECR"
-                    and str(row.get("dst_currency", "")).upper() == "USDT")
+                matching_rows = sum(1 for row in rows if isinstance(row, dict))
                 if matching_rows:
                     self.offer_json_status = 200
                     self.offer_json_rows = matching_rows
-                    print("MONEY_STORAGE_OFFERS_JSON status=200 rows=%s pair=USDT/ECR" % matching_rows, flush=True)
+                    print("MONEY_STORAGE_OFFERS_JSON status=200 rows=%s" % matching_rows, flush=True)
             except Exception as exc:
                 print("MONEY_STORAGE_OFFERS_JSON unavailable=%s" % type(exc).__name__, flush=True)
 
