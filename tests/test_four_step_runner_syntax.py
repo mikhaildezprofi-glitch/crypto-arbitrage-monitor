@@ -80,7 +80,7 @@ class FourStepRunnerSyntaxTests(unittest.TestCase):
         self.assertIn('SBERKASSA_DEALS_COLLECTOR_STARTED_AFTER_EXCHANGE=YES', browser)
         self.assertIn('SBERKASSA_PROFILE_SAVE_REQUIRES_BOTH_STAGES=YES', browser)
         self.assertIn('SBERKASSA_BOTH_COLLECTORS_COMPLETE=YES', browser)
-        sequential = browser[browser.index('if [ "$TARGET" = "sberkassa_all" ]; then\\n    SX_STATUS='):browser.index('elif [ "$TARGET" = "all" ]; then', browser.index('if [ "$TARGET" = "sberkassa_all" ]; then\\n    SX_STATUS='))]
+        sequential = browser[browser.index('if [ "$TARGET" = "sberkassa_all" ]; then\n    SX_STATUS='):browser.index('elif [ "$TARGET" = "all" ]; then', browser.index('if [ "$TARGET" = "sberkassa_all" ]; then\n    SX_STATUS='))]
         self.assertIn('SBERKASSA_BROWSER_REMAINS_OPEN_FOR_MANUAL_AUTH=YES', sequential)
         self.assertIn('SBERKASSA_EXCHANGE_SESSION_EXPIRED|SBERKASSA_EXCHANGE_WAITING_FOR_AUTH', sequential)
         terminal_case_start = sequential.index('case "$SX_STATUS" in', sequential.index('SBERKASSA_MANUAL_EID_REQUIRED=YES'))
