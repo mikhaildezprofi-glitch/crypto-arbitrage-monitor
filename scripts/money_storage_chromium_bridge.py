@@ -469,7 +469,7 @@ def main() -> int:
             # Keep authorization verification separate from public-offers retrieval.
             cdp.command("Network.setBlockedURLs", {"urls": ["*://storage.money/public_deals/fetch*"]})
             print("MONEY_STORAGE_OFFERS_ENDPOINT=BLOCKED", flush=True)
-        if SESSION_CHECK:
+        if AUTH_ONLY or SESSION_CHECK:
             current_url, _, _ = page_state(cdp)
             current = urlparse(current_url)
             if current.hostname == "storage.money" and current.path.rstrip("/") == "/deals":
