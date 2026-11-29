@@ -221,6 +221,7 @@ def main() -> int:
     cdp = None
     eid_provider_seen = False
     callback_navigation_started = False
+    session_authenticated = False
     deals_deadline: float | None = None
     noninteractive = os.environ.get("SBERKASSA_NONINTERACTIVE") == "1"
     auth_deadline = time.monotonic() + 120 if noninteractive else None
@@ -239,12 +240,15 @@ def main() -> int:
                 if not eid_provider_seen:
                     print("EID_HANDOFF=MANUAL_LOGIN_REQUIRED", flush=True)
                 eid_provider_seen = True
-            if (eid_provider_seen and host == "sberkassa.site"
-                and parsed.path.rstrip("/") != "/deals" and not callback_navigation_started):
-                callback_navigation_started = True
+            if eid_provider_seen and host == "sberkassa.site" and not session_authenticated:
+                session_authenticated = True
+                STATUS_FILE.write_text("SBERKASSA_SESSION_AUTHENTICATED", encoding="utf-8")
                 print("EID_HANDOFF=RETURNED_TO_SBERKASSA", flush=True)
-                cdp.command("Page.navigate", {"url": "https://sberkassa.site/deals#tab-3"})
-                continue
+                print("SBERKASSA_SESSION_AUTHENTICATED=YES", flush=True)
+                if parsed.path.rstrip("/") != "/deals" and not callback_navigation_started:
+                    callback_navigation_started = True
+                    cdp.command("Page.navigate", {"url": "https://sberkassa.site/deals#tab-3"})
+                    continue
             is_deals_tab = (host == "sberkassa.site"
                 and parsed.path.rstrip("/") == "/deals" and parsed.fragment == "tab-3")
             if is_deals_tab and deals_deadline is None:
@@ -255,7 +259,10 @@ def main() -> int:
                 request, records = batch
                 rate, fresh, freshest = write_artifact(request, records)
                 age = (datetime.now(timezone.utc) - freshest).total_seconds() if freshest else None
-                print("SBERKASSA_SESSION_AUTHENTICATED=YES", flush=True)
+                if not session_authenticated:
+                    session_authenticated = True
+                    STATUS_FILE.write_text("SBERKASSA_SESSION_AUTHENTICATED", encoding="utf-8")
+                    print("SBERKASSA_SESSION_AUTHENTICATED=YES", flush=True)
                 print("SBERKASSA_PAGE_OFFERS candidates=%s from=RUB to=ERUB status=200" % len(records), flush=True)
                 print("SBERKASSA_BACK_RATE_AVERAGE=" + str(rate), flush=True)
                 print("SBERKASSA_CREATE_TIME_SCAN_COUNT=%s" % len(records), flush=True)
