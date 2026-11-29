@@ -63,12 +63,17 @@ class FourStepRunnerSyntaxTests(unittest.TestCase):
         self.assertIn('key == ("storage.money", "/deals")', probe)
         self.assertIn('not state.get("moneyCurrencyFormReady")', probe)
         self.assertIn("moneyRequiredCurrencyOptionsReady", probe)
-        self.assertIn("Object.prototype.hasOwnProperty.call(fromOptions, 'ECR')", probe)
-        self.assertIn("Object.prototype.hasOwnProperty.call(toOptions, 'USDT')", probe)
+        self.assertIn("PAIR_SELECTION_IS_A_SEPARATE_COLLECTION_STEP", probe)
+        self.assertNotIn("hasOwnProperty.call(fromOptions, 'ECR')", probe)
+        self.assertNotIn("hasOwnProperty.call(toOptions, 'USDT')", probe)
         self.assertIn("money_option_counts=", probe)
         self.assertIn('return "AUTHENTICATION_UNCONFIRMED"', probe)
         self.assertIn('if state.get("bodyLength", 0) < 40:', probe)
         self.assertIn('if not state.get("moneyCurrencyFormReady"):', probe)
+        bridge = (root / "scripts" / "money_storage_chromium_bridge.py").read_text(encoding="utf-8")
+        self.assertIn('resolveKey(from, fromControl, "ECR")', bridge)
+        self.assertIn('resolveKey(to, toControl, "USDT")', bridge)
+        self.assertIn('display=USDT-ECR', bridge)
 
 
     def test_exchange_rate_reader_supports_live_input_value(self):
