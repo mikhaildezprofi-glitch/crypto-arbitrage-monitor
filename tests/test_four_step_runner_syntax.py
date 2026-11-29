@@ -163,7 +163,7 @@ class FourStepRunnerSyntaxTests(unittest.TestCase):
         self.assertIn('auth_deadline = time.monotonic() + 120 if noninteractive else None', probe)
         self.assertIn('SBERKASSA_AUTH_MODE=MANUAL_HANDOFF_WAIT', probe)
         self.assertIn('write_diagnostic_report(', probe)
-        self.assertIn('expected_public_deals_request_or_records_missing', probe)
+        self.assertIn('no_page_originated_erub_rub_request_or_records', probe)
         self.assertIn('unhandled_probe_exception', probe)
         self.assertIn('STATUS_FILE.write_text("SBERKASSA_SESSION_AUTHENTICATED"', probe)
 
