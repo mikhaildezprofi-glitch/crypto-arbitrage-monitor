@@ -304,6 +304,12 @@ def main() -> int:
             pass
         time.sleep(1)
     if not target:
+        STATUS_FILE.write_text("SBERKASSA_EXCHANGE_PROBE_FAILED", encoding="utf-8")
+        write_diagnostic_report(
+            "SBERKASSA_EXCHANGE_PROBE_FAILED", "browser_attachment",
+            "exchange_tab_target_not_found",
+            {"expected_page": "/exchange"},
+        )
         raise RuntimeError("No Chromium page target")
     probe = Probe(target["webSocketDebuggerUrl"])
     try:
@@ -914,6 +920,14 @@ def main() -> int:
         STATUS_FILE.write_text("SBERKASSA_EXCHANGE_INSPECTION_COMPLETE", encoding="utf-8")
         print("SBERKASSA_EXCHANGE_INSPECTION_COMPLETE=YES", flush=True)
         return 0
+    except Exception as exc:
+        STATUS_FILE.write_text("SBERKASSA_EXCHANGE_PROBE_FAILED", encoding="utf-8")
+        write_diagnostic_report(
+            "SBERKASSA_EXCHANGE_PROBE_FAILED", "probe_runtime",
+            "unhandled_probe_exception",
+            {"exception_type": type(exc).__name__},
+        )
+        raise
     finally:
         probe.close()
 
