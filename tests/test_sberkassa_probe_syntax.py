@@ -51,8 +51,8 @@ class SberkassaProbeSyntaxTests(unittest.TestCase):
         self.assertIn("back_rate", collector)
         self.assertIn("create_time", collector)
         self.assertNotIn("Runtime.evaluate", collector)
-        self.assertNotIn("IndexedDB", collector)
-        self.assertNotIn("Cache Storage", collector)
+        self.assertNotIn("indexedDB.open", collector)
+        self.assertNotIn("caches.open", collector)
 
 
 if __name__ == "__main__":
