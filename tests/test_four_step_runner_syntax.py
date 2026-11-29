@@ -106,7 +106,7 @@ class FourStepRunnerSyntaxTests(unittest.TestCase):
         self.assertIn("money_storage_session_persistence.py", browser)
         self.assertIn("MONEY_STORAGE_REQUIRED_URL_REACHED=YES", helper)
         self.assertIn("MONEY_STORAGE_PROFILE_SAVE_ELIGIBLE=YES", helper)
-        self.assertIn("STATUS" != "AUTHENTICATED", verification)
+        self.assertIn('STATUS" != "AUTHENTICATED', verification)
         self.assertNotIn("MONEY_STORAGE_OFFERS_JSON", verification)
         self.assertNotIn("MONEY_STORAGE_PAGE_DATA_VISIBLE", verification)
 
