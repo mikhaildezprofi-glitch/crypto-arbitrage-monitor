@@ -533,7 +533,7 @@ elif [ "$TARGET" = "money_storage_auth" ]; then
 elif [ "$TARGET" = "money_storage" ] && [ "$INSPECT_CURRENCY_FORM" = "true" ]; then
   MONEY_STORAGE_FORM_INSPECTION=1 python3 "$BRIDGE_SCRIPT" >/tmp/eid-browser.log 2>&1 &
 elif [ "$TARGET" = "sberkassa_diagnostic" ]; then
-  SBERKASSA_DIAGNOSTIC_STATUS_FILE=/tmp/sberkassa-diagnostic-status \
+  SBERKASSA_STATUS_FILE=/tmp/eid-auth-status \
     bash "$BRIDGE_SCRIPT" >/tmp/sberkassa-diagnostic-browser.log 2>&1 &
 elif [ "$TARGET" = "sberkassa" ] && [ "$COLLECTION_EVENT_NAME" = "push" ]; then
   # Push-triggered test uses the previously saved session only. If it
@@ -719,28 +719,31 @@ STATUS=""
 echo "BROWSER_DIAGNOSTIC_STREAM=STARTED"
 for i in $(seq 1 900); do
   if [ "$TARGET" = "sberkassa_diagnostic" ]; then
-    DIAG_STATUS="$(cat /tmp/sberkassa-diagnostic-status 2>/dev/null || echo RUNNING)"
-    echo "SBERKASSA_DIAGNOSTIC_STATUS=$DIAG_STATUS"
-    if [ "$DIAG_STATUS" = "completed" ]; then
-      if python3 -c 'import json; d=json.load(open("sberkassa-page-discovery.json")); raise SystemExit(0 if d.get("authenticated_page_confirmed") else 1)'; then
+    DIAG_STATUS="$(cat /tmp/eid-auth-status 2>/dev/null || echo RUNNING)"
+    echo "SBERKASSA_OFFERS_COLLECTOR_STATUS=$DIAG_STATUS"
+    if [ "$DIAG_STATUS" = "SBERKASSA_CAPTURE_COMPLETE" ]; then
+      if python3 -c 'import json; d=json.load(open("sberkassa-current-inspection.json")); p=d.get("pages",{}).get("deals_everyone_offers",{}); q=p.get("quote_validation",{}); raise SystemExit(0 if d.get("source")=="sberkassa.site" and d.get("read_only") is True and q.get("available") is True else 1)'; then
         printf '%s\n' sberkassa > session-authenticated.txt
         printf '%s\n' profile_ready > sberkassa-profile-ready.txt
+        echo "SBERKASSA_OFFERS_ARTIFACT_VALIDATED=YES"
         echo "SBERKASSA_DIAGNOSTIC_AUTHENTICATED_PROFILE=VERIFIED"
         echo "SBERKASSA_DIAGNOSTIC_COMPLETE=YES"
-        grep -E '^SBERKASSA_DIAGNOSTIC_' /tmp/sberkassa-diagnostic-browser.log | tail -n 40 || true
+        grep -E '^(SBERKASSA_SESSION=|SBERKASSA_SESSION_AUTHENTICATED=|SBERKASSA_PAGE_OFFERS |SBERKASSA_PAGE_DIRECTION_VALIDATED|SBERKASSA_ARTIFACT_WRITTEN=|SBERKASSA_CAPTURE_COMPLETE=)' /tmp/sberkassa-diagnostic-browser.log | tail -n 40 || true
         exit 0
       fi
-      echo "SBERKASSA_DIAGNOSTIC_AUTH_NOT_CONFIRMED"
+      echo "SBERKASSA_OFFERS_ARTIFACT_VALIDATION_FAILED"
       cat /tmp/sberkassa-diagnostic-browser.log || true
       exit 1
     fi
-    if [ "$DIAG_STATUS" = "no_sberkassa_responses_observed" ] || [ "$DIAG_STATUS" = "failed" ]; then
-      cat /tmp/sberkassa-diagnostic-browser.log || true
-      exit 1
-    fi
+    case "$DIAG_STATUS" in
+      AUTH_TIMEOUT|SBERKASSA_CAPTURE_FAILED|SBERKASSA_CAPTURE_TIMEOUT)
+        cat /tmp/sberkassa-diagnostic-browser.log || true
+        exit 1
+        ;;
+    esac
     if ! kill -0 "$BRIDGE_PID" 2>/dev/null; then
       cat /tmp/sberkassa-diagnostic-browser.log || true
-      echo "SBERKASSA_DIAGNOSTIC_PROCESS_EXITED"
+      echo "SBERKASSA_OFFERS_COLLECTOR_PROCESS_EXITED"
       exit 1
     fi
   elif [ "$TARGET" = "sberkassa_all" ]; then
@@ -1025,7 +1028,7 @@ done
 # window, publish an explicit sanitized auth-wait report before cleanup.
 if [ "$TARGET" = "all" ] || [ "$TARGET" = "sberkassa_all" ]; then
   FINAL_SS_STATUS="$(cat /tmp/sberkassa-sell-status 2>/dev/null || echo UNKNOWN)"
-elif [ "$TARGET" = "sberkassa" ]; then
+elif [ "$TARGET" = "sberkassa" ] || [ "$TARGET" = "sberkassa_diagnostic" ]; then
   FINAL_SS_STATUS="$(cat /tmp/eid-auth-status 2>/dev/null || echo UNKNOWN)"
 else
   FINAL_SS_STATUS=""
