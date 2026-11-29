@@ -1,0 +1,196 @@
+"""Sberkassa authentication-only browser probe.
+
+The user completes E-ID manually in the visible Chromium window. This probe
+observes only top-level navigation URLs over CDP. It does not inspect page
+content, DOM, API traffic, cookies, IndexedDB, Cache Storage, or local storage.
+A successful E-ID return is the only first-run signal that promotes the profile
+for encrypted persistence.
+"""
+from __future__ import annotations
+
+import json
+import os
+import time
+import urllib.request
+from pathlib import Path
+from urllib.parse import urlparse
+
+import websocket
+
+DEBUG_ENDPOINT = "http://127.0.0.1:9222/json/list"
+STATUS_FILE = Path(os.environ.get("SBERKASSA_AUTH_STATUS_FILE", "/tmp/sberkassa-auth-status"))
+TARGET_URL = "https://sberkassa.site/deals#tab-3"
+AUTH_TIMEOUT_SECONDS = int(os.environ.get("SBERKASSA_AUTH_TIMEOUT_SECONDS", "1800"))
+RESTORED_PROFILE = os.environ.get("CHROMIUM_PROFILE_RESTORED", "0") == "1"
+RESTORED_STABLE_SECONDS = 12
+
+
+def page_targets() -> list[dict]:
+    request = urllib.request.Request(DEBUG_ENDPOINT, headers={"Accept": "application/json"})
+    with urllib.request.urlopen(request, timeout=5) as response:
+        items = json.loads(response.read().decode("utf-8"))
+    return [
+        item for item in items
+        if item.get("type") == "page"
+        and item.get("webSocketDebuggerUrl")
+        and urlparse(str(item.get("url", ""))).hostname == "sberkassa.site"
+        and urlparse(str(item.get("url", ""))).path.rstrip("/") == "/deals"
+    ]
+
+
+class NavigationObserver:
+    def __init__(self, target: dict):
+        self.ws = websocket.create_connection(
+            target["webSocketDebuggerUrl"], timeout=1,
+            suppress_origin=True, enable_multithread=True,
+        )
+        self.current_url = str(target.get("url", ""))
+        self.next_id = 0
+
+    def close(self) -> None:
+        try:
+            self.ws.close()
+        except websocket.WebSocketException:
+            pass
+
+    def command(self, method: str, params: dict | None = None) -> None:
+        self.next_id += 1
+        command_id = self.next_id
+        self.ws.send(json.dumps({
+            "id": command_id, "method": method, "params": params or {},
+        }))
+        deadline = time.monotonic() + 8
+        while time.monotonic() < deadline:
+            self.ws.settimeout(min(1, max(0.1, deadline - time.monotonic())))
+            try:
+                message = json.loads(self.ws.recv())
+            except websocket.WebSocketTimeoutException:
+                continue
+            if message.get("id") == command_id:
+                if message.get("error"):
+                    raise RuntimeError("CDP navigation command failed")
+                return
+            self.event(message)
+        raise TimeoutError("CDP command timed out")
+
+    def event(self, message: dict) -> None:
+        method = message.get("method")
+        params = message.get("params", {})
+        if method == "Page.frameNavigated":
+            frame = params.get("frame", {})
+            if not frame.get("parentId") and frame.get("url"):
+                self.current_url = str(frame["url"])
+                parsed = urlparse(self.current_url)
+                print(
+                    "SBERKASSA_TOP_LEVEL_NAVIGATION="
+                    + (parsed.hostname or "") + (parsed.path or "/"),
+                    flush=True,
+                )
+        elif method == "Page.navigatedWithinDocument" and params.get("url"):
+            self.current_url = str(params["url"])
+
+    def pump(self, timeout: float = 1) -> None:
+        self.ws.settimeout(timeout)
+        try:
+            message = json.loads(self.ws.recv())
+        except websocket.WebSocketTimeoutException:
+            return
+        self.event(message)
+
+
+def is_sberkassa_deals(url: str) -> bool:
+    parsed = urlparse(url)
+    return (
+        parsed.scheme in ("https", "http")
+        and parsed.hostname == "sberkassa.site"
+        and parsed.path.rstrip("/") == "/deals"
+    )
+
+
+def main() -> int:
+    STATUS_FILE.write_text("SBERKASSA_AUTH_WAITING", encoding="utf-8")
+    print("SBERKASSA_AUTH_ONLY=YES", flush=True)
+    print("SBERKASSA_AUTH_METHOD=MANUAL_EID_IN_CHROMIUM", flush=True)
+    print("SBERKASSA_PROFILE_PERSISTENCE=ENCRYPTED_CACHE_AFTER_AUTH", flush=True)
+    print("SBERKASSA_PAGE_DATA_COLLECTION=DISABLED", flush=True)
+
+    deadline = time.monotonic() + AUTH_TIMEOUT_SECONDS
+    observer = None
+    eid_seen = False
+    stable_since = None
+    try:
+        while time.monotonic() < deadline:
+            try:
+                if observer is None:
+                    targets = page_targets()
+                    if not targets:
+                        time.sleep(1)
+                        continue
+                    observer = NavigationObserver(targets[0])
+                    observer.command("Page.enable")
+                    # Reassert the protected route in the same authenticated
+                    # browser profile; any E-ID challenge remains user-operated.
+                    observer.command("Page.navigate", {"url": TARGET_URL})
+                    print("SBERKASSA_AUTH_TAB_ATTACHED=YES", flush=True)
+                    continue
+
+                observer.pump(1)
+                parsed = urlparse(observer.current_url)
+                host = (parsed.hostname or "").lower()
+                if host == "e-id.cards" or host.endswith(".e-id.cards"):
+                    if not eid_seen:
+                        print("SBERKASSA_EID_HANDOFF=MANUAL_ACTION_REQUIRED", flush=True)
+                    eid_seen = True
+                    stable_since = None
+                    continue
+
+                if eid_seen and is_sberkassa_deals(observer.current_url):
+                    STATUS_FILE.write_text("SBERKASSA_AUTHENTICATED", encoding="utf-8")
+                    Path("sberkassa-profile-ready.txt").write_text(
+                        "SBERKASSA_AUTHENTICATED\n", encoding="utf-8"
+                    )
+                    Path("session-authenticated.txt").write_text(
+                        "sberkassa\n", encoding="utf-8"
+                    )
+                    print("SBERKASSA_EID_RETURN_CONFIRMED=YES", flush=True)
+                    print("SBERKASSA_PROFILE_SAVE_ELIGIBLE=YES", flush=True)
+                    return 0
+
+                # On later runs, the encrypted profile should bypass E-ID.
+                # A stable return to the protected route is the URL-only
+                # reuse check; no page content or storage is inspected.
+                if RESTORED_PROFILE and is_sberkassa_deals(observer.current_url):
+                    if stable_since is None:
+                        stable_since = time.monotonic()
+                    elif time.monotonic() - stable_since >= RESTORED_STABLE_SECONDS:
+                        STATUS_FILE.write_text(
+                            "SBERKASSA_RESTORED_PROFILE_ROUTE_STABLE", encoding="utf-8"
+                        )
+                        Path("sberkassa-profile-ready.txt").write_text(
+                            "SBERKASSA_RESTORED_PROFILE_ROUTE_STABLE\n", encoding="utf-8"
+                        )
+                        Path("session-authenticated.txt").write_text(
+                            "sberkassa\n", encoding="utf-8"
+                        )
+                        print("SBERKASSA_RESTORED_PROFILE_REUSED=YES", flush=True)
+                        print("SBERKASSA_PROFILE_SAVE_ELIGIBLE=YES", flush=True)
+                        return 0
+                else:
+                    stable_since = None
+            except (OSError, RuntimeError, TimeoutError, websocket.WebSocketException) as exc:
+                print("SBERKASSA_AUTH_RETRY=" + type(exc).__name__, flush=True)
+                if observer:
+                    observer.close()
+                    observer = None
+                time.sleep(2)
+
+        STATUS_FILE.write_text("SBERKASSA_AUTH_TIMEOUT", encoding="utf-8")
+        print("SBERKASSA_AUTH_TIMEOUT=YES", flush=True)
+        return 1
+    finally:
+        if observer:
+            observer.close()
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
