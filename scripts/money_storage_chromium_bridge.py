@@ -650,6 +650,11 @@ def main() -> int:
         last_eid_login_link_probe = 0.0
         post_eid_navigation_attempted = False
         last_diag = 0.0
+        # AUTH_ONLY and SESSION_CHECK must explicitly select the pair whose
+        # offers JSON and visible page values are used as the auth gate.
+        currency_pair_selected = not (AUTH_ONLY or SESSION_CHECK)
+        currency_pair_selection_attempts = 0
+        last_currency_pair_selection_attempt = 0.0
 
         while time.monotonic() < deadline:
             now = time.monotonic()
@@ -817,6 +822,30 @@ def main() -> int:
                 time.sleep(2)
                 continue
 
+            # The page defaults to ECR/CNY. Select Give=USDT, Receive=ECR
+            # before observing the offers JSON used by either authorization gate.
+            # Tom Select setValue() emits the site's normal change event, which
+            # causes the page itself to request from=USDT&to=ECR.
+            if (
+                (AUTH_ONLY or SESSION_CHECK)
+                and host == "storage.money"
+                and storage_page == "deals"
+                and not currency_pair_selected
+                and currency_pair_selection_attempts < 12
+                and now - last_currency_pair_selection_attempt >= 5
+            ):
+                last_currency_pair_selection_attempt = now
+                currency_pair_selection_attempts += 1
+                try:
+                    select_approved_currency_pair(cdp)
+                    currency_pair_selected = True
+                except Exception as exc:
+                    print(
+                        "MONEY_STORAGE_CURRENCY_PAIR_SELECTION_PENDING attempt=%s/12 reason=%s"
+                        % (currency_pair_selection_attempts, str(exc)[:160]),
+                        flush=True,
+                    )
+
             if AUTH_ONLY and host == "storage.money" and storage_page == "deals":
                 document_status = (
                     cdp.storage_document_status
@@ -826,6 +855,7 @@ def main() -> int:
                     is_money_storage_authenticated_offers_page(
                         current_url, status=document_status, title=title, body=body
                     )
+                    and currency_pair_selected
                     and cdp.offer_json_status == 200
                     and "курс:" in body.lower() and "usdt" in body.lower() and "ecr" in body.lower()
                 ):
@@ -894,6 +924,7 @@ def main() -> int:
                     is_money_storage_authenticated_offers_page(
                         current_url, status=document_status, title=title, body=body
                     )
+                    and currency_pair_selected
                     and cdp.offer_json_status == 200
                     and "курс:" in body.lower() and "usdt" in body.lower() and "ecr" in body.lower()
                 ):
