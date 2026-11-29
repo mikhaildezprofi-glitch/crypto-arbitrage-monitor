@@ -1058,7 +1058,7 @@ def main() -> int:
                     "schema_version": 3,
                     "captured_at_utc": captured_at.isoformat(),
                     "source": "sberkassa.site",
-                    "quote_scope": "ERUB/RUB offers in either page-selected direction on /deals#tab-3",
+                    "quote_scope": "Raw page-selected ERUB/RUB requests retained by actual direction; ERUB -> RUB quote calculated only from ERUB -> RUB batch",
                     "read_only": True,
                     "pages": {
                         "deals_everyone_offers": {
@@ -1071,7 +1071,7 @@ def main() -> int:
                             "source_inventory": page_source_inventory.get("deals_everyone_offers", {}),
                             **page_capture,
                             "quote_validation": {
-                                "direction": page_capture.get("offer_request", {}).get("from", "ERUB") + "->" + page_capture.get("offer_request", {}).get("to", "RUB"),
+                                "direction": request.get("from", "") + "->" + request.get("to", ""),
                                 "rate_field": "back_rate",
                                 "offer_count": quote.matching_offer_count,
                                 "averaged_offer_count": quote.selected_offer_count,
