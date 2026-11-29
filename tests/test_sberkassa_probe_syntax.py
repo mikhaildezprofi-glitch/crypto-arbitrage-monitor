@@ -1,163 +1,75 @@
+import ast
 import unittest
 from pathlib import Path
 
 
-class SberkassaProbeSyntaxTests(unittest.TestCase):
-    def test_probe_script_compiles_without_importing_browser_dependencies(self):
-        project_root = Path(__file__).resolve().parents[1]
-        script_path = project_root / "scripts" / "sberkassa_chromium_probe.py"
-        source = script_path.read_text(encoding="utf-8")
-        compile(source, str(script_path), "exec")
-        self.assertIn("SBERKASSA_CALLBACK_CONFIRMED", source)
-        self.assertIn('auth_host == "e-id.cards"', source)
-        self.assertIn('auth_host == "sberkassa.site"', source)
-        self.assertNotIn('auth_url.path.rstrip("/") == "/login"', source)
-        self.assertIn("extract_erub_rub_offer_records", source)
-        self.assertIn("DEADLINE_SECONDS = 300", source)
-        self.assertIn("from scripts.page_update_timestamp import parse_page_update_timestamp", source)
-        cloud_read = (project_root / "scripts" / "money_storage_cloud_read.py").read_text(encoding="utf-8")
-        self.assertIn("def parse_page_update_timestamp(", cloud_read)
-        self.assertIn('"offer_records": []', source)
-        self.assertIn('"offer_request": {}', source)
-        self.assertIn('safe_query.get("from") == "ERUB"', source)
-        self.assertIn('safe_query.get("to") == "RUB"', source)
-        self.assertIn('"SBERKASSA_PAGE_OFFERS captured=%s from=%s to=%s status=%s"', source)
-        self.assertIn("sberkassa-current-inspection.json", source)
-        self.assertIn("eid_provider_seen", source)
-        # The Sberkassa collector remains on the approved deals tab only.
-        self.assertIn('"Runtime.evaluate"', source)
-        auth_probe = source.split('auth_state = cdp.command(', 1)[1].split('auth_url = urlparse(auth_state.get("url", ""))', 1)[0]
-        self.assertIn('"awaitPromise": True', auth_probe)
-        capture_probe = source.split('state = cdp.command(', 1)[1].split('url = state.get("url", "")', 1)[0]
-        self.assertIn('"expression": """(async () => ({', capture_probe)
-        self.assertIn('sourceInventory: await (async () => {', capture_probe)
-        self.assertIn('"awaitPromise": True', capture_probe)
-        self.assertIn('"Page.navigate"', source)
-        self.assertIn('cdp.current_path = "/deals"', source)
-        self.assertIn('"Fetch.enable"', source)
-        self.assertIn('"Network.setCacheDisabled"', source)
-        self.assertNotIn('"Page.addScriptToEvaluateOnNewDocument"', source)
-        self.assertNotIn("localStorage.setItem('currency_from'", source)
-        self.assertNotIn("localStorage.setItem('currency_to'", source)
-        self.assertIn('"https://sberkassa.site/deals#tab-3"', source)
-        self.assertIn('"offer_batches": []', source)
-        self.assertIn('request["from"]', source)
-        self.assertIn('request["to"]', source)
-        self.assertIn('selected_batch.get("request", {})', source)
-        self.assertIn('request.get("from")', source)
-        self.assertIn('request.get("to")', source)
-        self.assertIn('captured["offer_batches"] = [batch]', source)
-        self.assertIn("CDP_RECONNECTED same_target_id=", source)
-        self.assertIn("SBERKASSA_PAGE_DIRECTION_VALIDATED", source)
-        self.assertIn("WebSocketConnectionClosedException", source)
-        self.assertIn("build_page_selected_offer_quote", source)
-        provider = (project_root / "src" / "arbitrage_monitor" / "providers" / "sberkassa.py").read_text(encoding="utf-8")
-        self.assertIn('("RUB", "ERUB"): "back_rate"', provider)
-        self.assertIn('("ERUB", "RUB"): "rate"', provider)
-        self.assertIn("SBERKASSA_SESSION=RESTORED_PROFILE_REUSED", source)
-        self.assertNotIn("SBERKASSA_AUTO_NAVIGATE=exchange", source)
-        self.assertNotIn('(workspace / "sberkassa-profile-ready.txt").write_text', source)
-        self.assertIn("def page_offer_batch_ready(capture: dict) -> bool:", source)
-        self.assertIn("deals_capture_seen = page_offer_batch_ready(", source)
-        self.assertIn("deals_data_ready = page_offer_batch_ready(", source)
-        self.assertIn('request.get("status") == 200', source)
-        self.assertIn("bool(records)", source)
-        self.assertNotIn('any("курс:" in line.lower() for line in state.get("quoteLines", []))', source)
-        exchange_probe = (project_root / "scripts" / "sberkassa_exchange_chromium_probe.py").read_text(encoding="utf-8")
-        self.assertIn("CDP_RECONNECTED same_target_id=", exchange_probe)
-        self.assertIn("WebSocketConnectionClosedException", exchange_probe)
-        self.assertIn("CHROMIUM_PROFILE_PERSISTENCE=ELIGIBLE_AFTER_SBERKASSA_AUTH", source)
-        self.assertNotIn('(workspace / "session-authenticated.txt").write_text', source)
-        self.assertIn('r"(rate|price|updated|timestamp|date|time)"', source)
-        self.assertIn("currency_id|from_id|to_id", source)
-        self.assertIn('"Fetch.requestPaused"', source)
-        self.assertIn('"Fetch.failRequest"', source)
-        self.assertNotIn('blocked_reason = "wrong_or_missing_direction"', source)
-        self.assertIn('(safe_query.get("from") == "RUB" and safe_query.get("to") == "ERUB")', source)
-        self.assertIn("SBERKASSA_SCOPE=ERUB_RUB_EITHER_DIRECTION_PAGE_FILTER_UNCHANGED", source)
-        self.assertIn('request_method != "GET"', source)
-        self.assertIn('blocked_reason = "non_get_method"', source)
-        self.assertIn('str(result.get("method")).upper() != "GET"', (project_root / "scripts" / "money_storage_cloud_read.py").read_text(encoding="utf-8"))
-        self.assertIn("SBERKASSA_SCOPE_BLOCKED", source)
-        self.assertNotIn("is_exchange", source)
-        self.assertNotIn("exchange_rub_usdt", source)
-        self.assertIn("if seen_deals and deals_ready_since is not None", source)
-        self.assertIn("quoteLines:", source)
-        self.assertIn('"visible_quote_lines"', source)
-        self.assertIn("quoteDom:", source)
-        self.assertIn('"visible_quote_dom"', source)
-        self.assertIn("rate_inputs", source)
-        self.assertIn("selectedOptions", source)
-        self.assertIn("exchange_rate|buy_rate|sell_rate", source)
-        # Broad but sanitized source discovery: DOM attributes, embedded state,
-        # XHR/fetch JSON, WebSocket/EventSource frames and cache/response timing.
-        self.assertIn("sourceInventory:", source)
-        self.assertIn("embedded-json-", source)
-        self.assertIn("Network.webSocketFrameReceived", source)
-        self.assertIn("Network.eventSourceMessageReceived", source)
-        self.assertIn("stream_quote_fields", source)
-        self.assertIn("request_timing", source)
-        self.assertIn("from_service_worker", source)
-        self.assertIn('"localStorage", "sessionStorage"', source)
-        self.assertIn("caches.keys()", source)
-        self.assertIn("indexedDB.databases()", source)
-        self.assertIn("getAll(undefined, 20)", source)
-        self.assertNotIn("volume|reserve|commission", source)
+class SberkassaProbeTests(unittest.TestCase):
+    def setUp(self):
+        self.project_root = Path(__file__).resolve().parents[1]
+        self.script_path = self.project_root / "scripts" / "sberkassa_chromium_probe.py"
+        self.source = self.script_path.read_text(encoding="utf-8")
 
+    def test_probe_compiles_and_uses_only_the_required_quote_fields(self):
+        compile(self.source, str(self.script_path), "exec")
+        self.assertIn('MAX_OFFERS = 20', self.source)
+        self.assertIn('"back_rate"', self.source)
+        self.assertIn('"create_time"', self.source)
+        self.assertIn('"/public_deals/fetch"', self.source)
+        self.assertIn('("RUB", "ERUB")', self.source)
+        self.assertIn('DEADLINE_SECONDS = 300', self.source)
+        self.assertIn('build_page_selected_offer_quote', self.source)
+        self.assertIn('SBERKASSA_CAPTURE_COMPLETE', self.source)
 
-    def test_sberkassa_diagnostic_target_runs_page_selected_offers_collector(self):
-        project_root = Path(__file__).resolve().parents[1]
-        collector = (project_root / "scripts" / "sberkassa_chromium_probe.py").read_text(encoding="utf-8")
-        compile(collector, "sberkassa_chromium_probe.py", "exec")
-        self.assertIn('"https://sberkassa.site/deals#tab-3"', collector)
-        self.assertIn('"Page.navigate"', collector)
-        self.assertIn('"Fetch.enable"', collector)
-        self.assertIn('("RUB", "ERUB"): "back_rate"', collector)
-        self.assertIn('("ERUB", "RUB"): "rate"', collector)
-        self.assertIn("Average the source field selected by the page's actual currency direction", (project_root / "src" / "arbitrage_monitor" / "providers" / "sberkassa.py").read_text(encoding="utf-8"))
-        self.assertIn("Average the first 20 selected-field values", (project_root / "README.md").read_text(encoding="utf-8"))
+    def test_probe_contains_no_page_or_storage_diagnostics(self):
+        forbidden = (
+            "Runtime.evaluate",
+            "document.body",
+            "document.querySelector",
+            "sourceInventory",
+            "quoteLines",
+            "quoteDom",
+            "timeMetadata",
+            "caches.keys()",
+            "indexedDB",
+            "localStorage",
+            "sessionStorage",
+            "Network.webSocketFrameReceived",
+            "Network.eventSourceMessageReceived",
+            "extract_quote_fields",
+            "extract_offer_schema_samples",
+            "write_diagnostic_report",
+            "DIAGNOSTIC_FILE",
+            "PAGE_UPDATE_MARKERS",
+            "HTTP_DIAG",
+            "JSON_SCHEMA",
+            "Fetch.enable",
+            "Network.setCacheDisabled",
+        )
+        for marker in forbidden:
+            with self.subTest(marker=marker):
+                self.assertNotIn(marker, self.source)
 
-        runner = (project_root / "scripts" / "sberkassa_diagnostic_runner.sh").read_text(encoding="utf-8")
-        self.assertIn("python3 scripts/sberkassa_chromium_probe.py", runner)
-        self.assertNotIn("sberkassa_page_discovery.py", runner)
-        self.assertNotIn("/exchange", runner)
-
-        browser_runner = (project_root / "scripts" / "keep_browser_and_tunnel_alive.sh").read_text(encoding="utf-8")
-        self.assertIn("about:blank", browser_runner)
-        self.assertIn("SBERKASSA_STATUS_FILE=/tmp/eid-auth-status", browser_runner)
-        self.assertIn('cat /tmp/eid-auth-status', browser_runner)
-        self.assertIn('SBERKASSA_CAPTURE_COMPLETE', browser_runner)
-        self.assertLess(browser_runner.index("SBERKASSA_CAPTURE_COMPLETE"), browser_runner.index("session-authenticated.txt"))
-        self.assertIn('sberkassa-current-inspection.json', browser_runner)
-        self.assertNotIn('sberkassa-page-discovery.json', browser_runner)
-        workflow = (project_root / ".github" / "workflows" / "browserless-eid-handoff-stable.yml").read_text(encoding="utf-8")
-        self.assertIn("- sberkassa_diagnostic", workflow)
-        self.assertIn("sberkassa-current-inspection.json", workflow)
-
-    def test_sberkassa_uses_the_agreed_independent_freshness_and_average_rules(self):
-        project_root = Path(__file__).resolve().parents[1]
-        readme = (project_root / "README.md").read_text(encoding="utf-8")
-        self.assertIn("Capture only the latest request for the pair currently selected on the page", readme)
-        self.assertIn("If the page pair is `RUB → ERUB`, select `back_rate`", readme)
-        self.assertIn("If it is `ERUB → RUB`, select `rate`", readme)
-        self.assertIn("15 minutes before collection", readme)
-        self.assertIn("regardless of their creation times", readme)
-        self.assertIn("Average the first 20 selected-field values", readme)
-        self.assertIn("The workflow then closes Chromium", readme)
-        self.assertIn("single rate", readme)
-
-    def test_sberkassa_workflow_starts_from_its_own_login_page(self):
-        project_root = Path(__file__).resolve().parents[1]
-        workflow = (project_root / ".github" / "workflows" / "browserless-eid-handoff-stable.yml").read_text(encoding="utf-8")
-        workflow += "\n" + (project_root / "scripts" / "keep_browser_and_tunnel_alive.sh").read_text(encoding="utf-8")
-        self.assertIn('CHROMIUM_START_URL="about:blank"', workflow)
-        self.assertIn("hashFiles('shared-session-authenticated-tabs.txt')", workflow)
-        self.assertNotIn("hashFiles('auth-collection-complete.txt')", workflow)
-        self.assertIn("steps.encrypt-profile.outcome == 'success'", workflow)
-        self.assertIn('BRIDGE_SCRIPT="scripts/sberkassa_chromium_probe.py"', workflow)
-        self.assertIn('CHROMIUM_START_URL="https://storage.money/deals#tab-3"', workflow)
-        self.assertIn('name: sberkassa-current-inspection', workflow)
-        self.assertIn('path: sberkassa-current-inspection.json', workflow)
+    def test_extractor_keeps_only_first_twenty_back_rate_and_create_time_pairs(self):
+        tree = ast.parse(self.source)
+        function = next(
+            node for node in tree.body
+            if isinstance(node, ast.FunctionDef) and node.name == "extract_first_twenty"
+        )
+        module = ast.Module(body=[function], type_ignores=[])
+        namespace = {}
+        exec(compile(module, str(self.script_path), "exec"), namespace)
+        payload = {
+            "offers": [
+                {"back_rate": str(index + 1), "rate": "ignored", "create_time": f"2026-11-30T10:{index:02d}:00Z",
+                 "commission": "ignored"}
+                for index in range(25)
+            ]
+        }
+        records = namespace["extract_first_twenty"](payload)
+        self.assertEqual(len(records), 20)
+        self.assertEqual(records[0]["back_rate"], "1")
+        self.assertEqual(records[-1]["back_rate"], "20")
+        self.assertEqual(set(records[0]), {"back_rate", "create_time"})
 
 
 if __name__ == "__main__":
