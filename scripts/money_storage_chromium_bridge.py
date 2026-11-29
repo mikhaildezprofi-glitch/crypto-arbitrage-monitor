@@ -333,7 +333,11 @@ def deals_form_diagnostics(cdp: CDP) -> dict:
 
 
 def select_approved_currency_pair(cdp: CDP) -> dict:
-    """Set Money Storage's native Tom Select filters to raw ECR -> USDT."""
+    """Select raw ECR -> USDT, displayed as Give USDT -> Receive ECR.
+
+    Tom Select option keys may be provider IDs. Resolve them from option metadata
+    and native option labels instead of assuming the keys equal currency codes.
+    """
     result = cdp.evaluate(
         """(() => {
           const findSelect = name => {
@@ -348,41 +352,72 @@ def select_approved_currency_pair(cdp: CDP) -> dict:
           const toControl = to.tomselect;
           if (!fromControl || !toControl
               || typeof fromControl.setValue !== "function"
-              || typeof toControl.setValue !== "function") {
+              || typeof toControl.setValue !== "function"
+              || typeof fromControl.getValue !== "function"
+              || typeof toControl.getValue !== "function") {
             return { ok: false, reason: "tom_select_instance_missing" };
           }
-          const hasOption = (control, value) =>
-            control.options && Object.prototype.hasOwnProperty.call(control.options, value);
-          if (!hasOption(fromControl, "ECR") || !hasOption(toControl, "USDT")) {
-            return { ok: false, reason: "required_currency_option_missing" };
+          const codeIn = value => {
+            const text = String(value == null ? "" : value).toUpperCase().replace(/[^A-Z0-9]+/g, " ");
+            return (text.match(/(?:^|\\s)(USDT|ECR)(?=\\s|$)/g) || []).map(item => item.trim());
+          };
+          const resolveKey = (select, control, code) => {
+            for (const [key, option] of Object.entries(control.options || {})) {
+              const values = [key];
+              const visit = (value, depth) => {
+                if (depth > 2 || value == null) return;
+                if (typeof value === "string" || typeof value === "number") values.push(String(value));
+                else if (Array.isArray(value)) value.slice(0, 20).forEach(item => visit(item, depth + 1));
+                else if (typeof value === "object") Object.entries(value).slice(0, 30).forEach(([name, item]) => {
+                  values.push(name); visit(item, depth + 1);
+                });
+              };
+              visit(option, 0);
+              const native = Array.from(select.options || []).find(item => item.value === key);
+              if (native) values.push(native.textContent || "");
+              if (values.some(value => codeIn(value).includes(code))) return key;
+            }
+            const native = Array.from(select.options || []).find(item =>
+              codeIn(item.textContent).includes(code) || codeIn(item.value).includes(code));
+            return native ? native.value : null;
+          };
+          const fromKey = resolveKey(from, fromControl, "ECR");
+          const toKey = resolveKey(to, toControl, "USDT");
+          if (fromKey == null || toKey == null) {
+            return { ok: false, reason: "required_currency_option_missing",
+              fromOptionCount: Object.keys(fromControl.options || {}).length,
+              toOptionCount: Object.keys(toControl.options || {}).length };
           }
           window.__moneyStorageOffersCaptures = [];
-          fromControl.setValue("ECR", true);
-          toControl.setValue("USDT", true);
-          // Emit one native change only after both filters have their final values.
+          fromControl.setValue(fromKey, true);
+          toControl.setValue(toKey, true);
           from.dispatchEvent(new Event("change", { bubbles: true }));
-          const selectedFrom = String(from.value || "").toUpperCase();
-          const selectedTo = String(to.value || "").toUpperCase();
-          const controlFrom = String(fromControl.getValue() || "").toUpperCase();
-          const controlTo = String(toControl.getValue() || "").toUpperCase();
-          const ok = selectedFrom === "ECR" && selectedTo === "USDT"
-            && controlFrom === "ECR" && controlTo === "USDT";
-          return {
-            ok, selectedFrom, selectedTo, controlFrom, controlTo,
-            reason: ok ? "selected" : "selection_verification_failed"
+          to.dispatchEvent(new Event("change", { bubbles: true }));
+          const selectedFrom = String(from.value || "");
+          const selectedTo = String(to.value || "");
+          const fromOption = (fromControl.options || {})[selectedFrom] || {};
+          const toOption = (toControl.options || {})[selectedTo] || {};
+          const selectedCode = (select, selected, option) => {
+            const native = Array.from(select.options || []).find(item => item.value === selected);
+            const fields = [native && native.textContent, ...Object.values(option)];
+            for (const field of fields) {
+              const found = codeIn(field).find(code => code === "ECR" || code === "USDT");
+              if (found) return found;
+            }
+            return "";
           };
+          const fromCode = selectedCode(from, selectedFrom, fromOption);
+          const toCode = selectedCode(to, selectedTo, toOption);
+          const ok = fromCode === "ECR" && toCode === "USDT";
+          return { ok, selectedFrom, selectedTo, fromCode, toCode,
+            reason: ok ? "selected_raw_ECR_to_USDT_displayed_USDT_to_ECR" : "selection_verification_failed" };
         })()"""
     )
     if not isinstance(result, dict) or not result.get("ok"):
         reason = result.get("reason", "unknown") if isinstance(result, dict) else "no_result"
         raise RuntimeError("Money Storage currency selection failed closed: " + str(reason))
-    print(
-        "MONEY_STORAGE_CURRENCY_PAIR_SELECTED from=%s to=%s"
-        % (result.get("selectedFrom"), result.get("selectedTo")),
-        flush=True,
-    )
+    print("MONEY_STORAGE_CURRENCY_PAIR_SELECTED raw_from=ECR raw_to=USDT display=USDT-ECR", flush=True)
     return result
-
 
 
 def click_official_eid_action(cdp: CDP) -> dict:
