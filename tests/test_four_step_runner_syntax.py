@@ -101,7 +101,8 @@ class FourStepRunnerSyntaxTests(unittest.TestCase):
         self.assertIn("MONEY_STORAGE_SESSION_CHECK=1", workflow)
         self.assertIn("SESSION_CHECK_RESULT status=$STATUS exit=$RESULT", workflow)
         self.assertIn("CHROMIUM_PROFILE_SAVE_BLOCKED: graceful shutdown and profile flush were not confirmed", workflow)
-        self.assertIn("MONEY_STORAGE_AUTH_PROBE status=200", workflow)
+        self.assertIn("MONEY_STORAGE_OFFERS_JSON status=200 rows=", workflow)
+        self.assertIn("MONEY_STORAGE_PAGE_DATA_VISIBLE=YES course=YES currencies=USDT/ECR", workflow)
 
     def test_sberkassa_manual_auth_keeps_browser_open_and_emits_failure_report(self):
         root = Path(__file__).resolve().parents[1]
