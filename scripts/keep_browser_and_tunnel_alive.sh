@@ -773,7 +773,7 @@ PY
     elif ! kill -0 "$SBERKASSA_EXCHANGE_PID" 2>/dev/null && [ "$SX_STATUS" != "SBERKASSA_EXCHANGE_INSPECTION_COMPLETE" ]; then
       echo "SBERKASSA_EXCHANGE_STAGE_PROCESS_EXITED"; cat /tmp/sberkassa-exchange-browser.log || true; exit 1
     fi
-  elif [ "$TARGET" = "all" ]; then  elif [ "$TARGET" = "all" ]; then
+  elif [ "$TARGET" = "all" ]; then
     MS_STATUS="$(cat /tmp/money-storage-status 2>/dev/null || echo WAITING)"
     SS_STATUS="$(cat /tmp/sberkassa-sell-status 2>/dev/null || echo WAITING)"
     SX_STATUS="$(cat /tmp/sberkassa-exchange-status 2>/dev/null || echo WAITING)"
