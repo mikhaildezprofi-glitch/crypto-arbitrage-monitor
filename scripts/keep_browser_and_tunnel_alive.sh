@@ -508,7 +508,7 @@ cleanup_all() {
     pgrep -af '[c]hrome.*--user-data-dir=/tmp/eid-chromium-profile' || true
     shutdown_failed=1
   else
-    printf '%s\\n' "CHROMIUM_CLOSED_AND_PROFILE_FLUSHED" > chromium-profile-shutdown.txt
+    printf '%s\n' "CHROMIUM_CLOSED_AND_PROFILE_FLUSHED" > chromium-profile-shutdown.txt
     sync
     echo "CHROMIUM_PROFILE_SHUTDOWN_VERIFIED=YES"
   fi
