@@ -117,7 +117,7 @@ def parse_page_update_timestamp(
 
 
 OFFERS_URL = "https://storage.money/deals#tab-3"
-API_URL = "https://storage.money/public_deals/fetch?offset=0&limit=20&from=ECR&to=USDT"
+API_URL = "https://storage.money/public_deals/fetch?offset=0&limit=20&from=USDT&to=ECR"
 MAX_BODY_CHARS = 1_000_000
 
 
@@ -214,8 +214,8 @@ def fetch_from_authenticated_page(page) -> dict[str, Any]:
                 && u.pathname === "/public_deals/fetch"
                 && q.getAll("offset").length === 1 && q.get("offset") === "0"
                 && q.getAll("limit").length === 1 && q.get("limit") === "20"
-                && q.getAll("from").length === 1 && q.get("from") === "ECR"
-                && q.getAll("to").length === 1 && q.get("to") === "USDT";
+                && q.getAll("from").length === 1 && q.get("from") === "USDT"
+                && q.getAll("to").length === 1 && q.get("to") === "ECR";
             } catch (_) { return false; }
           };
           const deadline = Date.now() + 15000;
@@ -278,8 +278,8 @@ def fetch_from_authenticated_page(page) -> dict[str, Any]:
         or request_url.path != "/public_deals/fetch"
         or request_query.get("offset") != ["0"]
         or request_query.get("limit") != ["20"]
-        or request_query.get("from") != ["ECR"]
-        or request_query.get("to") != ["USDT"]
+        or request_query.get("from") != ["USDT"]
+        or request_query.get("to") != ["ECR"]
         or final_url.scheme != "https"
         or final_url.netloc.lower() != "storage.money"
         or final_url.path != "/public_deals/fetch"
