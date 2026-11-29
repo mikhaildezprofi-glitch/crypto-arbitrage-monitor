@@ -64,6 +64,9 @@ class CDP:
         self.main_frame_id: str | None = None
         self.storage_document_status: int | None = None
         self.storage_document_path: str | None = None
+        # Status-only proof from the site's authenticated wallet bootstrap.
+        # Never inspect or persist the response body.
+        self.storage_auth_probe_status: int | None = None
         self.current_document_cf_challenge = False
         self.saw_eid_navigation = False
 
@@ -175,6 +178,9 @@ class CDP:
             if host == "storage.money" and kind == "document":
                 self.storage_document_status = status
                 self.storage_document_path = parsed.path
+            if host == "storage.money" and parsed.path == "/api/get_wallets" and kind in ("fetch", "xhr"):
+                self.storage_auth_probe_status = status
+                print(f"MONEY_STORAGE_AUTH_PROBE status={status}", flush=True)
             print(
                 "HTTP_DIAG host=%s path=%s status=%s type=%s server=%s "
                 "cf_ray=%s cf_mitigated=%s content_type=%s"
@@ -459,6 +465,17 @@ def main() -> int:
         cdp.command("Page.enable")
         cdp.command("Runtime.enable")
         cdp.command("Network.enable")
+        if AUTH_ONLY or SESSION_CHECK:
+            # Keep authorization verification separate from public-offers retrieval.
+            cdp.command("Network.setBlockedURLs", {"urls": ["*://storage.money/public_deals/fetch*"]})
+            print("MONEY_STORAGE_OFFERS_ENDPOINT=BLOCKED", flush=True)
+        if SESSION_CHECK:
+            current_url, _, _ = page_state(cdp)
+            current = urlparse(current_url)
+            if current.hostname == "storage.money" and current.path.rstrip("/") == "/deals":
+                # Attach CDP before reload so the protected bootstrap response is observed.
+                cdp.command("Page.reload", {"ignoreCache": True})
+                print("SESSION_CHECK_PAGE_RELOAD=TRIGGERED", flush=True)
         # Capture the offers JSON from the page's own authenticated fetch. The
         # response is cloned asynchronously; the original response is untouched.
         if not SESSION_CHECK and not AUTH_ONLY and not RETURN_ONLY and not FORM_INSPECTION:
@@ -765,8 +782,11 @@ def main() -> int:
                     cdp.storage_document_status
                     if cdp.storage_document_path == parsed.path else None
                 )
-                if is_money_storage_authenticated_offers_page(
-                    current_url, status=document_status, title=title, body=body
+                if (
+                    is_money_storage_authenticated_offers_page(
+                        current_url, status=document_status, title=title, body=body
+                    )
+                    and cdp.storage_auth_probe_status == 200
                 ):
                     Path(os.environ["GITHUB_WORKSPACE"], "money-storage-profile-ready.txt").write_text(
                         "profile_ready\n", encoding="utf-8"
@@ -775,11 +795,11 @@ def main() -> int:
                         "money_storage\n", encoding="utf-8"
                     )
                     STATUS_FILE.write_text("AUTHENTICATED", encoding="utf-8")
-                    print("MONEY_STORAGE_AUTHENTICATED route=storage.money/deals document_http=200", flush=True)
+                    print("MONEY_STORAGE_AUTHENTICATED route=storage.money/deals document_http=200 protected_wallet_probe=200", flush=True)
                     with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as summary:
                         summary.write("\n## Money Storage authorization completed\n")
-                        summary.write("- E-ID handoff returned to Money Storage and the protected /deals page passed the session check.\n")
-                        summary.write("- No offers endpoint, quote values, or freshness data were requested.\n")
+                        summary.write("- E-ID handoff returned to Money Storage; the protected /deals document and /api/get_wallets both returned HTTP 200.\n")
+                        summary.write("- The /public_deals/fetch offers endpoint was blocked; no quote values or freshness data were requested.\n")
                         summary.write("- Chromium profile is eligible for encrypted cache persistence.\n")
                     return 0
 
@@ -827,12 +847,15 @@ def main() -> int:
                     cdp.storage_document_status
                     if cdp.storage_document_path == parsed.path else None
                 )
-                if is_money_storage_authenticated_offers_page(
-                    current_url, status=document_status, title=title, body=body
+                if (
+                    is_money_storage_authenticated_offers_page(
+                        current_url, status=document_status, title=title, body=body
+                    )
+                    and cdp.storage_auth_probe_status == 200
                 ):
                     STATUS_FILE.write_text("SESSION_AUTHENTICATED", encoding="utf-8")
                     print(
-                        "SESSION_AUTHENTICATED route=storage.money/deals document_http=200",
+                        "SESSION_AUTHENTICATED route=storage.money/deals document_http=200 protected_wallet_probe=200",
                         flush=True,
                     )
                     with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as summary:
