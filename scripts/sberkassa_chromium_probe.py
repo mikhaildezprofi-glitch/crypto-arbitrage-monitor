@@ -43,17 +43,28 @@ def extract_offer_candidates(payload: object) -> list[dict[str, str | None]]:
         if depth > 12 or len(records) >= MAX_SCAN_RECORDS:
             return
         if isinstance(node, dict):
-            if any(key in node for key in ("rate", "back_rate", "create_time")):
+            # The API response can wrap the offers in metadata objects that
+            # contain a generic "rate" field. That field is not an offer and
+            # must never terminate traversal or enter the collected dataset.
+            # Prefer offer records carrying back_rate; recurse through wrapper
+            # objects and collect create_time-only leaf records independently.
+            children = [value for value in node.values() if isinstance(value, (dict, list))]
+            if "back_rate" in node:
                 records.append({
                     "back_rate": scalar(node.get("back_rate")),
                     "create_time": scalar(node.get("create_time")),
                 })
                 return
-            for value in node.values():
-                if isinstance(value, (dict, list)):
-                    walk(value, depth + 1)
-                    if len(records) >= MAX_SCAN_RECORDS:
-                        return
+            if "create_time" in node and not children:
+                records.append({
+                    "back_rate": None,
+                    "create_time": scalar(node.get("create_time")),
+                })
+                return
+            for value in children:
+                walk(value, depth + 1)
+                if len(records) >= MAX_SCAN_RECORDS:
+                    return
         elif isinstance(node, list):
             for value in node:
                 if isinstance(value, (dict, list)):
