@@ -856,10 +856,6 @@ PY
         exit 0
       fi
       echo "SHARED_BROWSER_FAILURES_RECORDED=YES"
-      if [ -f sberkassa-diagnostic-report.json ]; then
-        echo "SBERKASSA_DIAGNOSTIC_REPORT:"
-        cat sberkassa-diagnostic-report.json
-      fi
       exit 1
     fi
   elif [ "$TARGET" = "browser_tabs_only" ] || [ "$TARGET" = "auth_only" ]; then
@@ -1024,75 +1020,6 @@ PY
   fi
   sleep 2
 done
-# If the manual E-ID handoff never completed within the interactive browser
-# window, publish an explicit sanitized auth-wait report before cleanup.
-if [ "$TARGET" = "all" ] || [ "$TARGET" = "sberkassa_all" ]; then
-  FINAL_SS_STATUS="$(cat /tmp/sberkassa-sell-status 2>/dev/null || echo UNKNOWN)"
-elif [ "$TARGET" = "sberkassa" ] || [ "$TARGET" = "sberkassa_diagnostic" ]; then
-  FINAL_SS_STATUS="$(cat /tmp/eid-auth-status 2>/dev/null || echo UNKNOWN)"
-else
-  FINAL_SS_STATUS=""
-fi
-if [ "$TARGET" = "all" ] || [ "$TARGET" = "sberkassa_all" ]; then
-  FINAL_SX_STATUS="$(cat /tmp/sberkassa-exchange-status 2>/dev/null || echo UNKNOWN)"
-elif [ "$TARGET" = "sberkassa_exchange" ]; then
-  FINAL_SX_STATUS="$(cat /tmp/eid-auth-status 2>/dev/null || echo UNKNOWN)"
-else
-  FINAL_SX_STATUS=""
-fi
-if [ ! -s sberkassa-diagnostic-report.json ] && [ "$FINAL_SS_STATUS" = "SBERKASSA_WAITING_FOR_LOGIN" ]; then
-  python3 - <<'PY'
-import json
-from datetime import datetime, timezone
-from pathlib import Path
-
-report = {
-    "schema_version": 1,
-    "source": "sberkassa.site",
-    "read_only": True,
-    "captured_at_utc": datetime.now(timezone.utc).isoformat(),
-    "status": "AUTH_REQUIRED",
-    "phase": "authentication",
-    "reason": "manual_login_not_completed_within_30_minute_browser_window",
-    "details": {
-        "manual_login_required": True,
-        "browser_kept_open_during_wait": True,
-        "quote_capture_started": False,
-        "no_quote_saved": True,
-    },
-}
-Path("sberkassa-diagnostic-report.json").write_text(
-    json.dumps(report, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
-)
-print("SBERKASSA_DIAGNOSTIC_REPORT_WRITTEN=sberkassa-diagnostic-report.json")
-PY
-elif [ ! -s sberkassa-diagnostic-report.json ] && [ "$FINAL_SS_STATUS" = "SBERKASSA_SESSION_AUTHENTICATED" ]; then
-  python3 - <<'PY'
-import json
-from datetime import datetime, timezone
-from pathlib import Path
-
-report = {
-    "schema_version": 1,
-    "source": "sberkassa.site",
-    "read_only": True,
-    "captured_at_utc": datetime.now(timezone.utc).isoformat(),
-    "status": "SBERKASSA_CAPTURE_TIMEOUT",
-    "phase": "offers_capture",
-    "reason": "authenticated_but_quote_capture_not_completed_within_30_minute_browser_window",
-    "details": {
-        "manual_login_required": False,
-        "session_authenticated": True,
-        "quote_capture_started": True,
-        "no_quote_saved": True,
-    },
-}
-Path("sberkassa-diagnostic-report.json").write_text(
-    json.dumps(report, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
-)
-print("SBERKASSA_DIAGNOSTIC_REPORT_WRITTEN=sberkassa-diagnostic-report.json")
-PY
-fi
 if [ ! -s sberkassa-exchange-diagnostic-report.json ] && { [ "$FINAL_SX_STATUS" = "SBERKASSA_EXCHANGE_WAITING_FOR_AUTH" ] || [ "$FINAL_SX_STATUS" = "SBERKASSA_EXCHANGE_SESSION_EXPIRED" ]; }; then
   python3 - <<'PY'
 import json
