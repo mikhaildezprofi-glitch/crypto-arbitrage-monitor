@@ -1,11 +1,11 @@
-"""Pure, read-only Sberkassa ERUB -> RUB offer quote rules.
+"""Pure, read-only Sberkassa offer quote rules.
 
-Freshness and rate selection are intentionally independent:
-- freshness is true when at least one correctly directed offer was created
-  within the 15 minutes preceding the collection time;
-- the rate is the arithmetic mean of back_rate from the first 20 correctly
-  directed offers in source order, regardless of their creation times.
-"""
+The active page direction selects the source rate field:
+- RUB -> ERUB uses back_rate;
+- ERUB -> RUB uses rate.
+
+Freshness is independent from rate selection and uses create_time.
+""".replace("RUB -> ERUB", "RUB -> ERUB")
 from __future__ import annotations
 
 from dataclasses import dataclass
@@ -242,7 +242,7 @@ def build_page_selected_offer_quote(
 
 
 class SberkassaSnapshotQuoteProvider:
-    """Read sanitized ERUB -> RUB offers captured from the exact public-deals query."""
+    """Read the latest page-selected RUB/ERUB offers from the public-deals query."""
 
     def __init__(self, snapshot_path: str = "sberkassa-current-inspection.json", *, max_snapshot_age_seconds: int = 900):
         if max_snapshot_age_seconds <= 0:
