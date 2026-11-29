@@ -34,6 +34,7 @@ class SberkassaExchangeProbeTests(unittest.TestCase):
         self.assertIn("currency_code(label) == wanted", source)
         self.assertIn("#current_rate", source)
         self.assertIn("rates[to.currency_id][from.currency_id]", source)
+        self.assertIn("window.walletsStore?.getWallet?.(walletId)", source)
         self.assertIn("const rateCandidate = isPositiveNumericRate(matrixRate)", source)
         self.assertIn("rate_numeric_text", source)
         self.assertIn("dom_pair_text_extracted", source)
