@@ -87,7 +87,9 @@ class FourStepRunnerSyntaxTests(unittest.TestCase):
         exchange_started = browser.index('python3 scripts/sberkassa_exchange_chromium_probe.py')
         self.assertLess(exchange_started, deals_opened)
         self.assertLess(deals_opened, deals_started)
-        self.assertNotIn('MONEY_STORAGE_STATUS_FILE=/tmp/money-storage-status', browser[exchange_started:deals_started])
+        launch_start = browser.index('# Collectors attach to separate tabs')
+        launch_end = browser.index('elif [ "$TARGET" = "all" ]; then', launch_start)
+        self.assertNotIn('MONEY_STORAGE_STATUS_FILE=/tmp/money-storage-status', browser[launch_start:launch_end])
 
     def test_money_storage_auth_requires_initialized_protected_currency_controls(self):
         root = Path(__file__).resolve().parents[1]
