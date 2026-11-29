@@ -97,6 +97,33 @@ class SberkassaProbeSyntaxTests(unittest.TestCase):
         self.assertIn("getAll(undefined, 20)", source)
         self.assertNotIn("volume|reserve|commission", source)
 
+
+    def test_sberkassa_page_discovery_is_pre_navigation_and_sanitized(self):
+        project_root = Path(__file__).resolve().parents[1]
+        script_path = project_root / "scripts" / "sberkassa_page_discovery.py"
+        source = script_path.read_text(encoding="utf-8")
+        compile(source, str(script_path), "exec")
+        self.assertIn('"Page.enable"', source)
+        self.assertIn('"Network.enable"', source)
+        self.assertIn('"Network.setCacheDisabled"', source)
+        self.assertIn('"Page.navigate"', source)
+        self.assertIn('https://sberkassa.site/deals#tab-3', source)
+        self.assertIn('"/public_deals/fetch"', source)
+        self.assertIn('"schema_paths"', source)
+        self.assertIn('"safe_samples"', source)
+        self.assertIn('SAFE_QUERY = {"from", "to", "offset", "limit"}', source)
+        self.assertIn('if SENSITIVE.search(name):', source)
+        self.assertNotIn('Network.getAllCookies', source)
+        self.assertNotIn('Authorization', source)
+        self.assertNotIn('localStorage.getItem', source)
+        self.assertNotIn('sessionStorage.getItem', source)
+        workflow = (project_root / ".github" / "workflows" / "browserless-eid-handoff-stable.yml").read_text(encoding="utf-8")
+        runner = (project_root / "scripts" / "keep_browser_and_tunnel_alive.sh").read_text(encoding="utf-8")
+        self.assertIn("- sberkassa_diagnostic", workflow)
+        self.assertIn("sberkassa-page-discovery.json", workflow)
+        self.assertIn('BRIDGE_SCRIPT="scripts/sberkassa_page_discovery.py"', runner)
+        self.assertIn("SBERKASSA_DIAGNOSTIC_COMPLETE=YES", runner)
+
     def test_sberkassa_uses_the_agreed_independent_freshness_and_average_rules(self):
         project_root = Path(__file__).resolve().parents[1]
         readme = (project_root / "README.md").read_text(encoding="utf-8")
