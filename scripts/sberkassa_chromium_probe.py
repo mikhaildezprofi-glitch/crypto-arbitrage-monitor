@@ -410,8 +410,6 @@ class CDP:
                     if (
                         page_key == "deals_everyone_offers"
                         and path == "/public_deals/fetch"
-                        and safe_query.get("from") == "ERUB"
-                        and safe_query.get("to") == "RUB"
                     ):
                         records = extract_erub_rub_offer_records(payload)
                         captured["offer_request"] = {
