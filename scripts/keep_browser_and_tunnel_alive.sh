@@ -223,10 +223,9 @@ if [ "$TARGET" = "all" ] || [ "$TARGET" = "browser_tabs_only" ] || [ "$TARGET" =
   EXTRA_START_URLS=("https://sberkassa.site/deals#tab-3" "https://storage.money/deals#tab-3")
   BRIDGE_SCRIPT="all"
 elif [ "$TARGET" = "sberkassa_all" ]; then
-  # Run both Sberkassa read-only collectors in one Chromium profile and two tabs.
-  # Money Storage is deliberately excluded from this target.
+  # Sequential Sberkassa flow: open only /exchange first.
   CHROMIUM_START_URL="https://sberkassa.site/exchange"
-  EXTRA_START_URLS=("https://sberkassa.site/deals#tab-3")
+  EXTRA_START_URLS=()
   BRIDGE_SCRIPT="sberkassa_all"
 elif [ "$TARGET" = "sberkassa" ]; then
   # Existing ERUB -> RUB deals collector. Keep its scope unchanged.
@@ -262,7 +261,9 @@ for lock_name in SingletonLock SingletonCookie SingletonSocket; do
 done
 
 CHROMIUM_START_ARGS=("$CHROMIUM_START_URL")
-if [ "$TARGET" = "all" ] || [ "$TARGET" = "browser_tabs_only" ] || [ "$TARGET" = "auth_only" ] || [ "$TARGET" = "discovery_only" ] || [ "$TARGET" = "sberkassa_all" ]; then
+if [ "$TARGET" = "sberkassa_all" ]; then
+  CHROMIUM_START_ARGS=("$CHROMIUM_START_URL")
+elif [ "$TARGET" = "all" ] || [ "$TARGET" = "browser_tabs_only" ] || [ "$TARGET" = "auth_only" ] || [ "$TARGET" = "discovery_only" ]; then
   # Reopen the exact protected routes on every runner. Authentication is
   # carried by the encrypted Chromium profile; browser tab restore files
   # are not required and may not exist on headless CI runners.
@@ -271,7 +272,7 @@ if [ "$TARGET" = "all" ] || [ "$TARGET" = "browser_tabs_only" ] || [ "$TARGET" =
     echo "CHROMIUM_PROFILE_RESTORED=YES; OPENING_PROTECTED_ROUTES=YES"
   else
     if [ "$TARGET" = "sberkassa_all" ]; then
-      echo "CHROMIUM_SESSION_RESTORE=FIRST_RUN_OPEN_TWO_SBERKASSA_TABS"
+      echo "CHROMIUM_SESSION_RESTORE=FIRST_RUN_OPEN_EXCHANGE_ONLY"
     else
       echo "CHROMIUM_SESSION_RESTORE=FIRST_RUN_OPEN_THREE_TABS"
     fi
@@ -313,7 +314,7 @@ if [ -z "$CDP_READY" ]; then
 fi
 echo "STANDALONE_CHROMIUM_HEALTHCHECK=OK"
 
-if [ "$TARGET" = "all" ] || [ "$TARGET" = "browser_tabs_only" ] || [ "$TARGET" = "auth_only" ] || [ "$TARGET" = "discovery_only" ] || [ "$TARGET" = "sberkassa_all" ]; then
+if [ "$TARGET" = "all" ] || [ "$TARGET" = "browser_tabs_only" ] || [ "$TARGET" = "auth_only" ] || [ "$TARGET" = "discovery_only" ]; then
   # Reuse Chromium's existing startup pages whenever possible. Never close every
 # page target: doing so can make Chromium exit and drop the CDP listener.
 # Extra restored pages are closed only after all required targets exist.
@@ -439,16 +440,18 @@ fi
 
 # Collectors attach to separate tabs in one Chromium process and share one provider profile.
 if [ "$TARGET" = "sberkassa_all" ]; then
-  SBERKASSA_STATUS_FILE=/tmp/sberkassa-sell-status \
-    python3 scripts/sberkassa_chromium_probe.py >/tmp/sberkassa-sell-browser.log 2>&1 &
-  SBERKASSA_SELL_PID=$!
+  rm -f /tmp/sberkassa-sell-status /tmp/sberkassa-exchange-status
+  rm -f session-authenticated.txt sberkassa-profile-ready.txt
   SBERKASSA_EXCHANGE_STATUS_FILE=/tmp/sberkassa-exchange-status \
     python3 scripts/sberkassa_exchange_chromium_probe.py >/tmp/sberkassa-exchange-browser.log 2>&1 &
   SBERKASSA_EXCHANGE_PID=$!
-  BRIDGE_PID="$SBERKASSA_SELL_PID $SBERKASSA_EXCHANGE_PID"
+  SBERKASSA_SELL_PID=""
+  SBERKASSA_DEALS_STARTED=0
+  BRIDGE_PID="$SBERKASSA_EXCHANGE_PID"
   echo "CHROMIUM_SINGLE_PROCESS=YES PID=$BROWSER_PID"
   echo "CHROMIUM_SHARED_PROFILE=SBERKASSA_ONLY"
-  echo "CHROMIUM_EXPECTED_TABS=2"
+  echo "SBERKASSA_SEQUENCE=EXCHANGE_FIRST_DEALS_AFTER_RATE"
+  echo "CHROMIUM_INITIAL_TABS=1"
 elif [ "$TARGET" = "all" ]; then
   MONEY_STORAGE_STATUS_FILE=/tmp/money-storage-status \
     python3 scripts/money_storage_chromium_bridge.py >/tmp/money-storage-browser.log 2>&1 &
@@ -667,33 +670,69 @@ STATUS=""
 echo "BROWSER_DIAGNOSTIC_STREAM=STARTED"
 for i in $(seq 1 900); do
   if [ "$TARGET" = "sberkassa_all" ]; then
-    SS_STATUS="$(cat /tmp/sberkassa-sell-status 2>/dev/null || echo WAITING)"
     SX_STATUS="$(cat /tmp/sberkassa-exchange-status 2>/dev/null || echo WAITING)"
-    echo "SBERKASSA_SHARED_BROWSER_STATUS deals=$SS_STATUS exchange=$SX_STATUS"
-    if [ "$SS_STATUS" = "SBERKASSA_CAPTURE_COMPLETE" ] && [ "$SX_STATUS" = "SBERKASSA_EXCHANGE_INSPECTION_COMPLETE" ]; then
-      printf '%s\n' sberkassa > session-authenticated.txt
+    SS_STATUS="$(cat /tmp/sberkassa-sell-status 2>/dev/null || echo NOT_STARTED)"
+    echo "SBERKASSA_SEQUENTIAL_STATUS exchange=$SX_STATUS deals=$SS_STATUS stage=$SBERKASSA_DEALS_STARTED"
+    if [ "$SX_STATUS" = "SBERKASSA_EXCHANGE_INSPECTION_COMPLETE" ] && [ "$SBERKASSA_DEALS_STARTED" = "0" ]; then
+      wait "$SBERKASSA_EXCHANGE_PID" 2>/dev/null || true
+      python3 - <<'PY'
+import time, urllib.request, json
+from urllib.parse import quote, urlparse
+base = "http://127.0.0.1:9222"
+expected = "https://sberkassa.site/deals#tab-3"
+def pages():
+    with urllib.request.urlopen(base + "/json/list", timeout=5) as response:
+        return [p for p in json.load(response) if p.get("type") == "page" and p.get("id")]
+def matches(url):
+    actual, wanted = urlparse(url or ""), urlparse(expected)
+    return (actual.hostname, actual.path.rstrip("/") or "/", actual.fragment) == (wanted.hostname, wanted.path.rstrip("/") or "/", wanted.fragment)
+page = next((p for p in pages() if matches(p.get("url"))), None)
+if page is None:
+    request = urllib.request.Request(base + "/json/new?" + quote(expected, safe=":/?=&"), method="PUT")
+    with urllib.request.urlopen(request, timeout=8) as response:
+        target_id = json.load(response)["id"]
+    for _ in range(30):
+        time.sleep(1)
+        page = next((p for p in pages() if p.get("id") == target_id), None)
+        if page and matches(page.get("url")):
+            break
+if not page or not matches(page.get("url")):
+    raise SystemExit("SBERKASSA_DEALS_TAB_OPEN_FAILED")
+print("SBERKASSA_DEALS_TAB_OPENED_AFTER_EXCHANGE=YES", flush=True)
+print("SBERKASSA_DEALS_TAB_URL_VERIFIED=YES", flush=True)
+PY
+      rm -f session-authenticated.txt sberkassa-profile-ready.txt
+      SBERKASSA_STATUS_FILE=/tmp/sberkassa-sell-status \
+        python3 scripts/sberkassa_chromium_probe.py >/tmp/sberkassa-sell-browser.log 2>&1 &
+      SBERKASSA_SELL_PID=$!
+      SBERKASSA_DEALS_STARTED=1
+      echo "SBERKASSA_DEALS_COLLECTOR_STARTED_AFTER_EXCHANGE=YES"
+    fi
+    if [ "$SBERKASSA_DEALS_STARTED" = "1" ] && [ "$SS_STATUS" = "SBERKASSA_CAPTURE_COMPLETE" ]; then
+      printf '%s\\n' sberkassa > session-authenticated.txt
+      printf '%s\\n' profile_ready > sberkassa-profile-ready.txt
       echo "SBERKASSA_BOTH_COLLECTORS_COMPLETE=YES"
       echo "SBERKASSA_PROFILE_AUTHENTICATION_MARKER=VERIFIED"
+      echo "SBERKASSA_PROFILE_SAVE_REQUIRES_BOTH_STAGES=YES"
       grep -hE '^(SBERKASSA_CAPTURE_|SBERKASSA_SESSION=|SBERKASSA_SESSION_AUTHENTICATED=|SBERKASSA_EXCHANGE_)' /tmp/sberkassa-sell-browser.log /tmp/sberkassa-exchange-browser.log | tail -n 160 || true
       exit 0
     fi
-    if ! kill -0 "$SBERKASSA_SELL_PID" 2>/dev/null; then
-      case "$SS_STATUS" in SBERKASSA_CAPTURE_COMPLETE|SBERKASSA_CAPTURE_FAILED|SBERKASSA_CAPTURE_TIMEOUT|AUTH_TIMEOUT|SBERKASSA_PROCESS_EXITED) ;; *) SS_STATUS="SBERKASSA_PROCESS_EXITED";; esac
+    case "$SX_STATUS" in
+      SBERKASSA_EXCHANGE_AUTH_TIMEOUT|SBERKASSA_EXCHANGE_SESSION_EXPIRED|SBERKASSA_EXCHANGE_SELECTION_TIMEOUT|SBERKASSA_EXCHANGE_RATE_NOT_NUMERIC_OR_PAIR_CHANGED|SBERKASSA_EXCHANGE_PROBE_FAILED|SBERKASSA_EXCHANGE_PROCESS_EXITED)
+        echo "SBERKASSA_EXCHANGE_STAGE_FAILED=$SX_STATUS"; cat /tmp/sberkassa-exchange-browser.log || true; exit 1 ;;
+    esac
+    if [ "$SBERKASSA_DEALS_STARTED" = "1" ]; then
+      case "$SS_STATUS" in
+        SBERKASSA_CAPTURE_FAILED|SBERKASSA_CAPTURE_TIMEOUT|SBERKASSA_PROCESS_EXITED)
+          echo "SBERKASSA_DEALS_STAGE_FAILED=$SS_STATUS"; cat /tmp/sberkassa-sell-browser.log || true; exit 1 ;;
+      esac
+      if ! kill -0 "$SBERKASSA_SELL_PID" 2>/dev/null && [ "$SS_STATUS" != "SBERKASSA_CAPTURE_COMPLETE" ]; then
+        echo "SBERKASSA_DEALS_STAGE_PROCESS_EXITED"; cat /tmp/sberkassa-sell-browser.log || true; exit 1
+      fi
+    elif ! kill -0 "$SBERKASSA_EXCHANGE_PID" 2>/dev/null && [ "$SX_STATUS" != "SBERKASSA_EXCHANGE_INSPECTION_COMPLETE" ]; then
+      echo "SBERKASSA_EXCHANGE_STAGE_PROCESS_EXITED"; cat /tmp/sberkassa-exchange-browser.log || true; exit 1
     fi
-    if ! kill -0 "$SBERKASSA_EXCHANGE_PID" 2>/dev/null; then
-      case "$SX_STATUS" in SBERKASSA_EXCHANGE_INSPECTION_COMPLETE|SBERKASSA_EXCHANGE_AUTH_TIMEOUT|SBERKASSA_EXCHANGE_SESSION_EXPIRED|SBERKASSA_EXCHANGE_SELECTION_TIMEOUT|SBERKASSA_EXCHANGE_RATE_NOT_NUMERIC_OR_PAIR_CHANGED|SBERKASSA_EXCHANGE_PROBE_FAILED|SBERKASSA_EXCHANGE_PROCESS_EXITED) ;; *) SX_STATUS="SBERKASSA_EXCHANGE_PROCESS_EXITED";; esac
-    fi
-    SS_TERMINAL=0; SX_TERMINAL=0
-    case "$SS_STATUS" in SBERKASSA_CAPTURE_COMPLETE|SBERKASSA_CAPTURE_FAILED|SBERKASSA_CAPTURE_TIMEOUT|AUTH_TIMEOUT|SBERKASSA_PROCESS_EXITED) SS_TERMINAL=1;; esac
-    case "$SX_STATUS" in SBERKASSA_EXCHANGE_INSPECTION_COMPLETE|SBERKASSA_EXCHANGE_AUTH_TIMEOUT|SBERKASSA_EXCHANGE_SESSION_EXPIRED|SBERKASSA_EXCHANGE_SELECTION_TIMEOUT|SBERKASSA_EXCHANGE_RATE_NOT_NUMERIC_OR_PAIR_CHANGED|SBERKASSA_EXCHANGE_PROBE_FAILED|SBERKASSA_EXCHANGE_PROCESS_EXITED) SX_TERMINAL=1;; esac
-    if [ "$SS_TERMINAL" = "1" ] && [ "$SX_TERMINAL" = "1" ]; then
-      echo "SBERKASSA_BOTH_COLLECTORS_TERMINAL=YES"
-      echo "SBERKASSA_FINAL_STATUS deals=$SS_STATUS exchange=$SX_STATUS"
-      grep -hE '^(SBERKASSA_CAPTURE_|SBERKASSA_SESSION=|SBERKASSA_SESSION_AUTHENTICATED=|SBERKASSA_EXCHANGE_)' /tmp/sberkassa-sell-browser.log /tmp/sberkassa-exchange-browser.log | tail -n 180 || true
-      echo "SBERKASSA_COLLECTION_FAILURES_RECORDED=YES"
-      exit 1
-    fi
-  elif [ "$TARGET" = "all" ]; then
+  elif [ "$TARGET" = "all" ]; then  elif [ "$TARGET" = "all" ]; then
     MS_STATUS="$(cat /tmp/money-storage-status 2>/dev/null || echo WAITING)"
     SS_STATUS="$(cat /tmp/sberkassa-sell-status 2>/dev/null || echo WAITING)"
     SX_STATUS="$(cat /tmp/sberkassa-exchange-status 2>/dev/null || echo WAITING)"
