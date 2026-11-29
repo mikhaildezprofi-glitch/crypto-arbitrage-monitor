@@ -226,14 +226,14 @@ class Discovery:
 
 
 def main():
-    page = next((x for x in targets() if x.get("url", "").startswith("about:blank")), None)
+    page = next((x for x in targets() if "sberkassa.site/exchange" in x.get("url", "")), None)
     if not page:
-        raise RuntimeError("No about:blank tab available for pre-navigation instrumentation")
+        raise RuntimeError("Authenticated Sberkassa /exchange tab not found; diagnostic must run after manual E-ID handoff")
     cdp = Discovery(page)
     report = {
         "schema_version": 1,
         "source": "sberkassa.site",
-        "mode": "pre_navigation_read_only_discovery",
+        "mode": "authenticated_exchange_to_deals_read_only_discovery",
         "started_at_utc": now(),
         "target_id": page.get("id"),
         "instrumentation": ["Page.enable", "Network.enable", "Network.setCacheDisabled"],
@@ -251,7 +251,7 @@ def main():
         cdp.command("Network.enable", {"maxTotalBufferSize": 20_000_000, "maxResourceBufferSize": 2_000_000})
         cdp.command("Network.setCacheDisabled", {"cacheDisabled": True})
         cdp.command("Page.navigate", {"url": "https://sberkassa.site/deals#tab-3"})
-        print("SBERKASSA_DIAGNOSTIC_ARMED_BEFORE_NAVIGATION=YES", flush=True)
+        print("SBERKASSA_DIAGNOSTIC_ARMED_BEFORE_DEALS_NAVIGATION=YES", flush=True)
         print("SBERKASSA_DIAGNOSTIC_PAGE_OPENED=/deals#tab-3", flush=True)
         deadline = time.monotonic() + DEADLINE
         last_count = 0
@@ -264,10 +264,15 @@ def main():
             current = next((x for x in targets() if x.get("id") == page.get("id")), None)
             current_url = current.get("url", "") if current else ""
             if current_url and urlparse(current_url).hostname == "sberkassa.site" and urlparse(current_url).path == "/deals":
-                if time.monotonic() - stable_since > 20 and cdp.responses:
+                latest_document = [x for x in cdp.responses if x.get("resource_type") == "Document" and x.get("path") == "/deals"]
+                authenticated_document = any(x.get("status") == 200 for x in latest_document)
+                if authenticated_document and time.monotonic() - stable_since > 20 and cdp.responses:
                     break
             if current_url and urlparse(current_url).hostname not in ("sberkassa.site", None):
                 print("SBERKASSA_DIAGNOSTIC_MANUAL_AUTH_REQUIRED=YES", flush=True)
+            if current_url and urlparse(current_url).hostname == "sberkassa.site" and urlparse(current_url).path == "/deals":
+                if any(x.get("path") == "/deals" and x.get("status") == 401 for x in cdp.responses):
+                    print("SBERKASSA_DIAGNOSTIC_DEALS_UNAUTHORIZED_WAITING=YES", flush=True)
         cdp.fetch_bodies()
         report["navigations"] = cdp.navs
         report["responses"] = cdp.responses[:250]
