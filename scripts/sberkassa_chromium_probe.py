@@ -963,97 +963,106 @@ def main() -> int:
                 captured_at = datetime.now(timezone.utc)
                 page_capture = cdp.capture["deals_everyone_offers"]
                 batches = page_capture.get("offer_batches", [])
-                erub_rub_batches = [
+                valid_batches = [
                     batch for batch in batches
                     if isinstance(batch, dict)
                     and isinstance(batch.get("request"), dict)
                     and batch["request"].get("path") == "/public_deals/fetch"
-                    and (batch["request"].get("from"), batch["request"].get("to")) == ("ERUB", "RUB")
+                    and (batch["request"].get("from"), batch["request"].get("to"))
+                    in (("ERUB", "RUB"), ("RUB", "ERUB"))
                     and batch["request"].get("status") == 200
                     and batch.get("records")
                 ]
-                selected_batch = erub_rub_batches[-1] if erub_rub_batches else None
-                request = selected_batch["request"] if selected_batch else {}
-                records = selected_batch["records"] if selected_batch else []
-                expected_request = {
-                    "path": "/public_deals/fetch",
-                    "direction": ("ERUB", "RUB"),
-                    "status": 200,
-                }
-                request_ok = (
-                    request.get("path") == expected_request["path"]
-                    and (request.get("from"), request.get("to")) == expected_request["direction"]
-                    and request.get("status") == expected_request["status"]
-                )
-                if not request_ok or not records:
+                if not valid_batches:
                     STATUS_FILE.write_text("SBERKASSA_CAPTURE_FAILED", encoding="utf-8")
                     write_diagnostic_report(
                         "SBERKASSA_CAPTURE_FAILED", "offer_capture_validation",
-                        "expected_public_deals_request_or_records_missing",
-                        {
-                            "expected_request": {
-                                "path": expected_request["path"],
-                                "direction": list(expected_request["direction"]),
-                                "status": expected_request["status"],
-                            },
-                            "actual_request": {
-                                key: request.get(key) for key in ("path", "from", "to", "status")
-                                if isinstance(request, dict) and key in request
-                            },
-                            "record_count": len(records),
-                            "deals_page_seen": seen_deals,
-                        },
+                        "no_page_originated_erub_rub_request_or_records",
+                        {"deals_page_seen": seen_deals, "captured_batch_count": len(batches)},
                     )
-                    print(
-                        "SBERKASSA_OFFERS_VALIDATION_FAILED request_ok=%s records=%s required_at_least=1"
-                        % (request_ok, len(records)),
-                        flush=True,
-                    )
+                    print("SBERKASSA_OFFERS_VALIDATION_FAILED no_page_batches=YES", flush=True)
                     return 1
-                normalized_offers = [
-                    {
-                        "from_currency": request["from"],
-                        "to_currency": request["to"],
-                        "back_rate": row.get("back_rate"),
-                        "create_time": row.get("create_time"),
-                    }
-                    for row in records
+
+                erub_rub_batches = [
+                    batch for batch in valid_batches
+                    if (batch["request"].get("from"), batch["request"].get("to")) == ("ERUB", "RUB")
                 ]
-                quote = build_erub_rub_offer_quote(
-                    {"offers": normalized_offers},
-                    now=captured_at,
-                )
-                if not quote.available or quote.rate is None:
-                    STATUS_FILE.write_text("SBERKASSA_CAPTURE_FAILED", encoding="utf-8")
-                    write_diagnostic_report(
-                        "SBERKASSA_CAPTURE_FAILED", "quote_validation",
-                        str(quote.reason or "quote_unavailable"),
+                quote = None
+                freshest_age = None
+                if erub_rub_batches:
+                    selected_batch = erub_rub_batches[-1]
+                    request = selected_batch["request"]
+                    records = selected_batch["records"]
+                    normalized_offers = [
                         {
-                            "matching_offer_count": quote.matching_offer_count,
-                            "selected_offer_count": quote.selected_offer_count,
-                            "required_direction": "ERUB/RUB in either page-selected direction",
-                            "freshness_rule_seconds": 900,
-                        },
+                            "from_currency": request["from"],
+                            "to_currency": request["to"],
+                            "back_rate": row.get("back_rate"),
+                            "create_time": row.get("create_time"),
+                        }
+                        for row in records
+                    ]
+                    quote = build_erub_rub_offer_quote(
+                        {"offers": normalized_offers},
+                        now=captured_at,
                     )
+                    if not quote.available or quote.rate is None:
+                        STATUS_FILE.write_text("SBERKASSA_CAPTURE_FAILED", encoding="utf-8")
+                        write_diagnostic_report(
+                            "SBERKASSA_CAPTURE_FAILED", "quote_validation",
+                            str(quote.reason or "quote_unavailable"),
+                            {
+                                "matching_offer_count": quote.matching_offer_count,
+                                "selected_offer_count": quote.selected_offer_count,
+                                "required_direction": "ERUB/RUB",
+                                "freshness_rule_seconds": 900,
+                            },
+                        )
+                        print(
+                            "SBERKASSA_OFFERS_VALIDATION_FAILED reason=%s selected=%s"
+                            % (quote.reason or "unavailable", quote.selected_offer_count),
+                            flush=True,
+                        )
+                        return 1
+                    freshest_age = (
+                        captured_at - quote.fresh_offer_created_at
+                    ).total_seconds() if quote.fresh_offer_created_at else None
                     print(
-                        "SBERKASSA_OFFERS_VALIDATION_FAILED reason=%s selected=%s"
-                        % (quote.reason or "unavailable", quote.selected_offer_count),
+                        "SBERKASSA_ERUB_RUB_VALIDATED offers=%s averaged=%s rate=%s newest_age_seconds=%.1f"
+                        % (
+                            quote.matching_offer_count,
+                            quote.selected_offer_count,
+                            quote.rate,
+                            freshest_age,
+                        ),
                         flush=True,
                     )
-                    return 1
-                freshest_age = (
-                    captured_at - quote.fresh_offer_created_at
-                ).total_seconds() if quote.fresh_offer_created_at else None
-                print(
-                    "SBERKASSA_ERUB_RUB_VALIDATED offers=%s averaged=%s rate=%s newest_age_seconds=%.1f"
-                    % (
-                        quote.matching_offer_count,
-                        quote.selected_offer_count,
-                        quote.rate,
-                        freshest_age,
-                    ),
-                    flush=True,
-                )
+                    quote_validation = {
+                        "available": True,
+                        "direction": request.get("from", "") + "->" + request.get("to", ""),
+                        "rate_field": "back_rate",
+                        "offer_count": quote.matching_offer_count,
+                        "averaged_offer_count": quote.selected_offer_count,
+                        "average_back_rate": str(quote.rate),
+                        "fresh": quote.fresh,
+                        "freshest_offer_created_at_utc": quote.fresh_offer_created_at.isoformat(),
+                        "freshest_offer_age_seconds": round(freshest_age, 1),
+                    }
+                else:
+                    latest_request = valid_batches[-1]["request"]
+                    quote_validation = {
+                        "available": False,
+                        "reason": "no_page_originated_erub_rub_batch",
+                        "captured_directions": [
+                            batch["request"].get("from", "") + "->" + batch["request"].get("to", "")
+                            for batch in valid_batches
+                        ],
+                    }
+                    print(
+                        "SBERKASSA_PAGE_DATA_CAPTURED_NO_ERUB_RUB_QUOTE latest_direction=%s->%s"
+                        % (latest_request.get("from", ""), latest_request.get("to", "")),
+                        flush=True,
+                    )
                 artifact = {
                     "schema_version": 3,
                     "captured_at_utc": captured_at.isoformat(),
@@ -1070,16 +1079,7 @@ def main() -> int:
                             "dom_time_metadata": page_time_metadata.get("deals_everyone_offers", []),
                             "source_inventory": page_source_inventory.get("deals_everyone_offers", {}),
                             **page_capture,
-                            "quote_validation": {
-                                "direction": request.get("from", "") + "->" + request.get("to", ""),
-                                "rate_field": "back_rate",
-                                "offer_count": quote.matching_offer_count,
-                                "averaged_offer_count": quote.selected_offer_count,
-                                "average_back_rate": str(quote.rate),
-                                "fresh": quote.fresh,
-                                "freshest_offer_created_at_utc": quote.fresh_offer_created_at.isoformat(),
-                                "freshest_offer_age_seconds": round(freshest_age, 1),
-                            },
+                            "quote_validation": quote_validation,
                         },
                     },
                     "limitations": [
@@ -1100,9 +1100,12 @@ def main() -> int:
                     summary.write("\n## Sberkassa read-only page inspection\n")
                     summary.write("- The restored session was reused, or the user completed E-ID manually when required.\n")
                     summary.write("- Only https://sberkassa.site/deals#tab-3 was inspected in the shared Chromium profile.\n")
-                    summary.write("- Captured only the ERUB -> RUB public-deals response; other directions and /exchange requests are blocked.\n")
-                    summary.write(f"- Validated the arithmetic mean of the first 20 back_rate values: {quote.rate}.\n")
-                    summary.write(f"- Freshness confirmed from server create_time: {freshest_age:.1f} seconds.\n")
+                    summary.write("- Captured page-originated ERUB/RUB public-deals responses without changing the page currency filter; /exchange remains out of scope.\n")
+                    if quote is not None:
+                        summary.write(f"- Validated the arithmetic mean of the first 20 ERUB -> RUB back_rate values: {quote.rate}.\n")
+                        summary.write(f"- Freshness confirmed from server create_time: {freshest_age:.1f} seconds.\n")
+                    else:
+                        summary.write("- Raw offer data was captured, but no ERUB -> RUB batch was present, so no ERUB/RUB quote was produced.\n")
                     summary.write("- No raw response body, cookies, session tokens, authorization headers, or offer amounts were published.\n")
                     summary.write(f"- Deals page update timestamp: {page_timestamps.get('deals_everyone_offers') or 'not found'}\n")
                     summary.write("- Offer creation timestamps are not used as page freshness.\n")
