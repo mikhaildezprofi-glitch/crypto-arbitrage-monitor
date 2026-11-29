@@ -111,7 +111,7 @@ def _offer_rows(payload: Any):
 
 
 def extract_erub_rub_offer_records(payload: Any, limit: int = 500) -> list[dict[str, str | None]]:
-    """Extract only back_rate/create_time from offer rows, preserving source order."""
+    """Extract original back_rate/rate/create_time fields, preserving source order."""
     if limit < 1:
         raise ValueError("limit must be positive.")
     records: list[dict[str, str | None]] = []
