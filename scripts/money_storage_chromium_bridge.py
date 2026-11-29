@@ -234,7 +234,11 @@ class CDP:
                 rows = payload.get("data") if isinstance(payload, dict) else None
                 if not isinstance(rows, list):
                     continue
-                matching_rows = sum(1 for row in rows if isinstance(row, dict))
+                # The site's raw offer schema stores the displayed USDT/ECR
+                # direction as src=ECR, dst=USDT (same mapping as the parser).
+                matching_rows = sum(1 for row in rows if isinstance(row, dict)
+                    and str(row.get("src_currency", "")).upper() == "ECR"
+                    and str(row.get("dst_currency", "")).upper() == "USDT")
                 if matching_rows:
                     self.offer_json_status = 200
                     self.offer_json_rows = matching_rows
