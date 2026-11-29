@@ -146,7 +146,7 @@ class SberkassaOfferQuoteTests(unittest.TestCase):
         self.assertFalse(quote.available)
         self.assertEqual(field, "")
 
-    def test_extracts_original_rate_fields_and_creation_time_from_api_offer_rows(self):
+    def test_extracts_only_back_rate_and_creation_time_from_api_offer_rows(self):
         payload = {
             "result": "ok",
             "data": [
@@ -156,8 +156,8 @@ class SberkassaOfferQuoteTests(unittest.TestCase):
         }
         records = extract_erub_rub_offer_records(payload)
         self.assertEqual(records, [
-            {"back_rate": "25.1", "create_time": "1795210000", "rate": "0.0398"},
-            {"back_rate": "25.2", "create_time": "1795210010", "rate": "0.0396"},
+            {"back_rate": "25.1", "create_time": "1795210000"},
+            {"back_rate": "25.2", "create_time": "1795210010"},
         ])
 
     def test_offer_extraction_preserves_order_and_applies_limit(self):
