@@ -620,8 +620,7 @@ def main() -> int:
                 {
                     "expression": """(async () => ({
                       url: location.href,
-                      ready: document.readyState,
-                      body: document.body ? document.body.innerText.slice(0, 12000) : ""
+                      ready: document.readyState
                     }))()""",
                     "returnByValue": True,
                     "awaitPromise": True,
