@@ -1,10 +1,8 @@
-"""Pure, read-only Sberkassa ERUB -> RUB offer quote rules.
+"""Pure, read-only Sberkassa offer-card back-rate rules.
 
-Freshness and rate selection are intentionally independent:
-- freshness is true when at least one correctly directed offer was created
-  within the 15 minutes preceding the collection time;
-- the rate is the arithmetic mean of back_rate from the first 20 correctly
-  directed offers in source order, regardless of their creation times.
+No currency pair is required from the deals-page filter or card direction.
+The first 20 back_rate values are averaged in source order; freshness is
+confirmed by any card create_time within the preceding 15 minutes.
 """
 from __future__ import annotations
 
