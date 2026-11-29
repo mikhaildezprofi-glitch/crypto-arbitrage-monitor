@@ -149,10 +149,49 @@ class TransientMoneyStorageReadError(RuntimeError):
 
 
 
+def safe_empty_offers_diagnostic(payload: Mapping[str, Any]) -> dict[str, Any]:
+    """Describe response structure without persisting offer values or personal data."""
+    rows = payload.get("data")
+    row_list = rows if isinstance(rows, list) else []
+    pair_counts: dict[str, int] = {}
+    timestamp_present = 0
+    timestamp_types: dict[str, int] = {}
+    for row in row_list[:100]:
+        if not isinstance(row, Mapping):
+            continue
+        src = str(row.get("src_currency", "")).upper()
+        dst = str(row.get("dst_currency", "")).upper()
+        safe_code = re.compile(r"^[A-Z0-9_-]{1,12}$")
+        if safe_code.fullmatch(src) and safe_code.fullmatch(dst):
+            pair = f"{src}/{dst}"
+            pair_counts[pair] = pair_counts.get(pair, 0) + 1
+        if "create_time" in row and row.get("create_time") not in (None, ""):
+            timestamp_present += 1
+            kind = type(row.get("create_time")).__name__
+            timestamp_types[kind] = timestamp_types.get(kind, 0) + 1
+    first_row = next((row for row in row_list if isinstance(row, Mapping)), {})
+    return {
+        "top_level_keys": sorted(str(key)[:64] for key in payload.keys())[:30],
+        "result_type": type(payload.get("result")).__name__,
+        "data_type": type(rows).__name__,
+        "data_count": len(row_list) if isinstance(rows, list) else None,
+        "first_row_keys": sorted(str(key)[:64] for key in first_row.keys())[:50],
+        "currency_pair_counts": dict(sorted(pair_counts.items())[:20]),
+        "create_time_present_count": timestamp_present,
+        "create_time_types": dict(sorted(timestamp_types.items())),
+    }
+
+
 def parse_authenticated_payload(payload: Mapping[str, Any], observed_at: datetime) -> dict[str, Any]:
     if not isinstance(payload, Mapping) or payload.get("result") != "ok":
         raise ValueError("Money Storage did not return result=ok.")
     offers = parse_public_offers(payload)
+    if not offers:
+        diagnostic = safe_empty_offers_diagnostic(payload)
+        raise ValueError(
+            "Money Storage returned no offers with creation timestamps. "
+            + json.dumps(diagnostic, ensure_ascii=True, sort_keys=True)
+        )
     newest_offer_created_at = confirm_offer_freshness(offers, collected_at=observed_at)
     quote = average_first_20_offer_rate(offers, observed_at=observed_at)
     rows = []
