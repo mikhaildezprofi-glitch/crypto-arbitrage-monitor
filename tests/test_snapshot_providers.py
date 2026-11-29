@@ -109,11 +109,12 @@ class SnapshotProviderTests(unittest.TestCase):
         self.assertEqual(quote.rate, Decimal("26.0"))
         self.assertEqual(quote.observed_at, NOW)
 
-    def test_sberkassa_snapshot_rejects_wrong_request_direction(self):
+    def test_sberkassa_snapshot_accepts_reverse_request_direction(self):
         with tempfile.TemporaryDirectory() as directory:
             path = self.write_json(directory, "sber.json", self.sber_snapshot(request_from="RUB", request_to="ERUB"))
-            with self.assertRaisesRegex(RuntimeError, "verified ERUB"):
-                SberkassaSnapshotQuoteProvider(path).fetch_quote()
+            quote = SberkassaSnapshotQuoteProvider(path).fetch_quote()
+        self.assertEqual(quote.pair, "ERUB/RUB")
+        self.assertEqual(quote.rate, Decimal("26.0"))
 
     def test_sberkassa_snapshot_rejects_stale_snapshot(self):
         payload = self.sber_snapshot()
