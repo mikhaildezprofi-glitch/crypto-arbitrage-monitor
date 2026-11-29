@@ -912,6 +912,14 @@ PY
     grep -E '^(EID_STATE=|CLOUDFLARE_STATE=|NAV=|PAGE_DIAG deals_form=|PAGE_REQUEST |FORM_INSPECTION_READY|MONEY_STORAGE_RETURNED |MONEY_STORAGE_SESSION_CANDIDATE )' /tmp/eid-browser.log | tail -n 120 || true
     exit 0
   fi
+  if [ "$TARGET" = "sberkassa" ] && [ "$STATUS" = "SBERKASSA_CAPTURE_COMPLETE" ]; then
+    # A standalone Sberkassa deals run is eligible to save its own authenticated
+    # profile after the page capture completed. EXIT cleanup closes Chromium first.
+    printf '%s\\n' sberkassa > session-authenticated.txt
+    printf '%s\\n' profile_ready > sberkassa-profile-ready.txt
+    echo "SBERKASSA_PROFILE_AUTHENTICATION_MARKER=VERIFIED"
+    echo "SBERKASSA_PROFILE_SAVE_AFTER_CAPTURE=YES"
+  fi
   if [ "$TARGET" != "all" ] && [ "$TARGET" != "sberkassa_all" ] && { [ "$STATUS" = "OFFERS_READ_OK" ] || [ "$STATUS" = "SBERKASSA_CAPTURE_COMPLETE" ] || [ "$STATUS" = "SBERKASSA_EXCHANGE_INSPECTION_COMPLETE" ]; }; then
     echo "Authenticated read-only browser inspection completed for target=$TARGET."
     echo "BROWSER_DIAGNOSTICS_FINAL:"
