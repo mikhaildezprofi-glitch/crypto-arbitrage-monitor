@@ -14,11 +14,13 @@ class MoneyStorageCurrencySelectionTests(unittest.TestCase):
         self.assertIn('findSelect("select_to")', source)
         self.assertIn("from.tomselect", source)
         self.assertIn("to.tomselect", source)
-        self.assertIn('fromControl.setValue("ECR", true)', source)
-        self.assertIn('toControl.setValue("USDT", true)', source)
+        self.assertIn('resolveKey(from, fromControl, "ECR")', source)
+        self.assertIn('resolveKey(to, toControl, "USDT")', source)
+        self.assertIn('fromControl.setValue(fromKey, true)', source)
+        self.assertIn('toControl.setValue(toKey, true)', source)
         self.assertIn('from.dispatchEvent(new Event("change", { bubbles: true }))', source)
-        self.assertIn('selectedFrom === "ECR" && selectedTo === "USDT"', source)
-        self.assertIn('controlFrom === "ECR" && controlTo === "USDT"', source)
+        self.assertIn('to.dispatchEvent(new Event("change", { bubbles: true }))', source)
+        self.assertIn('selected_raw_ECR_to_USDT_displayed_USDT_to_ECR', source)
 
     def test_pair_selection_runs_before_the_authenticated_offers_reader(self):
         root = Path(__file__).resolve().parents[1]
