@@ -72,6 +72,8 @@ class FourStepRunnerSyntaxTests(unittest.TestCase):
         self.assertIn('CHROMIUM_START_URL="https://sberkassa.site/exchange"', browser)
         self.assertIn('CHROMIUM_SESSION_RESTORE=FIRST_RUN_OPEN_EXCHANGE_ONLY', browser)
         self.assertIn('SBERKASSA_SEQUENCE=EXCHANGE_FIRST_DEALS_AFTER_RATE', browser)
+        self.assertIn('SBERKASSA_INITIAL_EXCHANGE_TAB_ONLY=VERIFIED', browser)
+        self.assertIn('SBERKASSA_DEALS_TAB_DEFERRED_UNTIL_EXCHANGE_COMPLETE=YES', browser)
         self.assertIn('SBERKASSA_EXCHANGE_STATUS_FILE=/tmp/sberkassa-exchange-status', browser)
         self.assertIn('SBERKASSA_DEALS_TAB_OPENED_AFTER_EXCHANGE=YES', browser)
         self.assertIn('SBERKASSA_DEALS_TAB_URL_VERIFIED=YES', browser)
