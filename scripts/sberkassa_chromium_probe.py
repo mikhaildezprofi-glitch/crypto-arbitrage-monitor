@@ -236,11 +236,6 @@ class CDP:
                     blocked_reason = "non_get_method"
                 elif parsed.path.rstrip("/") == "/exchange":
                     blocked_reason = "exchange_page_out_of_scope"
-                elif parsed.path == "/public_deals/fetch" and (
-                    query.get("from", [""])[0] != "ERUB"
-                    or query.get("to", [""])[0] != "RUB"
-                ):
-                    blocked_reason = "wrong_or_missing_direction"
             self.next_id += 1
             if blocked_reason:
                 self.ws.send(json.dumps({
@@ -415,14 +410,16 @@ class CDP:
                     if (
                         page_key == "deals_everyone_offers"
                         and path == "/public_deals/fetch"
-                        and safe_query.get("from") == "ERUB"
-                        and safe_query.get("to") == "RUB"
+                        and (
+                            (safe_query.get("from") == "ERUB" and safe_query.get("to") == "RUB")
+                            or (safe_query.get("from") == "RUB" and safe_query.get("to") == "ERUB")
+                        )
                     ):
                         records = extract_erub_rub_offer_records(payload)
                         captured["offer_request"] = {
                             "path": path,
-                            "from": "ERUB",
-                            "to": "RUB",
+                            "from": safe_query.get("from"),
+                            "to": safe_query.get("to"),
                             "status": status,
                         }
                         captured["offer_records"] = records
@@ -484,26 +481,12 @@ def main() -> int:
             "Fetch.enable",
             {"patterns": [{"urlPattern": "https://sberkassa.site/*", "requestStage": "Request"}]},
         )
-        # The site's own deals filter is driven by these two documented
-        # localStorage keys. Set the read-only page filter before site scripts
-        # initialize, so the first public-deals request is ERUB -> RUB.
-        cdp.command(
-            "Page.addScriptToEvaluateOnNewDocument",
-            {
-                "source": (
-                    "try { "
-                    "localStorage.setItem('currency_from', 'ERUB'); "
-                    "localStorage.setItem('currency_to', 'RUB'); "
-                    "} catch (_) {}"
-                )
-            },
-        )
         # Set the capture scope before navigation so the very first
         # page-originated JSON responses are attributed to the deals tab.
         cdp.current_path = "/deals"
         cdp.command("Page.navigate", {"url": "https://sberkassa.site/deals#tab-3"})
         print("SBERKASSA_PROBE_READY=YES", flush=True)
-        print("SBERKASSA_SCOPE=DEALS_TAB_ERUB_TO_RUB_ONLY", flush=True)
+        print("SBERKASSA_SCOPE=ERUB_RUB_EITHER_DIRECTION_PAGE_FILTER_UNCHANGED", flush=True)
 
         # Test the restored browser profile first on the protected quote page.
         # A normal E-ID handoff is requested only if the page does not deliver
@@ -970,7 +953,7 @@ def main() -> int:
                     "schema_version": 3,
                     "captured_at_utc": captured_at.isoformat(),
                     "source": "sberkassa.site",
-                    "quote_scope": "ERUB->RUB offers on /deals#tab-3 only",
+                    "quote_scope": "ERUB/RUB offers in either page-selected direction on /deals#tab-3",
                     "read_only": True,
                     "pages": {
                         "deals_everyone_offers": {
@@ -983,7 +966,7 @@ def main() -> int:
                             "source_inventory": page_source_inventory.get("deals_everyone_offers", {}),
                             **page_capture,
                             "quote_validation": {
-                                "direction": "ERUB->RUB",
+                                "direction": page_capture.get("offer_request", {}).get("from", "ERUB") + "->" + page_capture.get("offer_request", {}).get("to", "RUB"),
                                 "rate_field": "back_rate",
                                 "offer_count": quote.matching_offer_count,
                                 "averaged_offer_count": quote.selected_offer_count,
