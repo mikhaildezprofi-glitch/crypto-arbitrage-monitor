@@ -89,11 +89,11 @@ class SnapshotProviderTests(unittest.TestCase):
                     },
                     "offer_records": [
                         *[
-                            {"from_currency": "ERUB", "to_currency": "RUB", "back_rate": "25.0", "create_time": created}
+                            {"back_rate": "25.0", "create_time": created}
                             for _ in range(10)
                         ],
                         *[
-                            {"from_currency": "RUB", "to_currency": "ERUB", "back_rate": "27.0", "create_time": (NOW - timedelta(hours=2)).isoformat()}
+                            {"back_rate": "27.0", "create_time": (NOW - timedelta(hours=2)).isoformat()}
                             for _ in range(10)
                         ],
                     ],
@@ -109,15 +109,11 @@ class SnapshotProviderTests(unittest.TestCase):
         self.assertEqual(quote.rate, Decimal("26.0"))
         self.assertEqual(quote.observed_at, NOW)
 
-    def test_sberkassa_snapshot_ignores_page_filter_but_filters_card_pairs(self):
-        payload = self.sber_snapshot(request_from="USD", request_to="EUR")
-        payload["pages"]["deals_everyone_offers"]["offer_records"].insert(0, {
-            "from_currency": "USD", "to_currency": "EUR", "back_rate": "999", "create_time": NOW.isoformat()
-        })
+    def test_sberkassa_snapshot_rejects_wrong_request_direction(self):
         with tempfile.TemporaryDirectory() as directory:
-            path = self.write_json(directory, "sber.json", payload)
-            quote = SberkassaSnapshotQuoteProvider(path).fetch_quote()
-            self.assertEqual(quote.rate, Decimal("26.0"))
+            path = self.write_json(directory, "sber.json", self.sber_snapshot(request_from="RUB", request_to="ERUB"))
+            with self.assertRaisesRegex(RuntimeError, "verified ERUB"):
+                SberkassaSnapshotQuoteProvider(path).fetch_quote()
 
     def test_sberkassa_snapshot_rejects_stale_snapshot(self):
         payload = self.sber_snapshot()
