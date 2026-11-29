@@ -16,10 +16,6 @@ from typing import Any
 
 FRESHNESS_WINDOW = timedelta(minutes=15)
 MAX_OFFERS = 20
-FROM_KEYS = ("from", "from_currency", "give_currency", "currency_from", "source_currency", "src")
-TO_KEYS = ("to", "to_currency", "receive_currency", "currency_to", "target_currency", "dst")
-
-
 @dataclass(frozen=True)
 class SberkassaOfferQuote:
     rate: Decimal | None
@@ -32,25 +28,6 @@ class SberkassaOfferQuote:
     @property
     def available(self) -> bool:
         return self.fresh and self.rate is not None and self.reason is None
-
-
-def _currency_code(value: Any) -> str | None:
-    if isinstance(value, dict):
-        for key in ("code", "symbol", "name", "currency"):
-            result = _currency_code(value.get(key))
-            if result:
-                return result
-        return None
-    if isinstance(value, str):
-        normalized = value.strip().upper()
-        return normalized if normalized in {"ERUB", "RUB"} else None
-    return None
-
-
-def _direction_matches(offer: dict[str, Any]) -> bool:
-    source = next((_currency_code(offer.get(key)) for key in FROM_KEYS if _currency_code(offer.get(key))), None)
-    target = next((_currency_code(offer.get(key)) for key in TO_KEYS if _currency_code(offer.get(key))), None)
-    return source == "ERUB" and target == "RUB"
 
 
 def _parse_created_at(value: Any) -> datetime | None:
@@ -168,7 +145,7 @@ def build_erub_rub_offer_quote(
 
     selected = matching[:MAX_OFFERS]
     if not selected:
-        return SberkassaOfferQuote(None, False, freshest, 0, 0, "no_matching_erub_rub_offers")
+        return SberkassaOfferQuote(None, False, freshest, 0, 0, "no_offer_cards_with_back_rate")
     rates = [_parse_rate(row.get("back_rate")) for row in selected]
     if any(rate is None for rate in rates):
         return SberkassaOfferQuote(None, freshest is not None, freshest, len(matching), len(selected), "invalid_back_rate_in_first_20")
