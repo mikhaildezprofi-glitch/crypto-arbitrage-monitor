@@ -46,6 +46,16 @@ Starting capital is a runtime setting and has not been fixed at 1000 USDT. All f
 - After successful capture, mark the authenticated Sberkassa profile as eligible for saving. The workflow then closes Chromium, confirms profile flush, encrypts the profile, and saves it to the Sberkassa-only cache.
 - Ignore fees, amounts, reserves, limits, volumes, liquidity, and partial execution.
 
+### Sberkassa: diagnostic discovery mode
+
+- Run the separate `sberkassa_diagnostic` browser target before changing or replacing the quote collector.
+- The diagnostic attaches to an `about:blank` Chromium tab, enables CDP Page/Network observation, disables browser cache for the diagnostic tab, and only then navigates to `/deals#tab-3`. This ordering captures the first page-originated requests.
+- It records Sberkassa request paths, method metadata, HTTP status, resource type, allowlisted `from`/`to`/`offset`/`limit` query values, JSON schema paths, and safe numeric/currency/timestamp samples.
+- Raw response bodies, page text, cookies, tokens, authorization headers, browser storage values, wallet/account fields, and sensitive JSON branches are not written to the report.
+- E-ID/CAPTCHA/MFA remain manual. If authentication is required, complete it in the visible browser. The diagnostic observes the page and does not change filters or submit forms.
+- The diagnostic publishes `sberkassa-page-discovery.json` as a short-lived artifact. Use that report to identify the actual offers endpoint, direction fields, rate field, and freshness timestamp before implementing a new collector.
+- A successfully authenticated `/deals` page may update only the encrypted Sberkassa profile cache; it does not create a quote or run the arbitrage calculator.
+
 ### Sberkassa: RUB -> USDT
 
 - Inspect `/exchange` separately.
