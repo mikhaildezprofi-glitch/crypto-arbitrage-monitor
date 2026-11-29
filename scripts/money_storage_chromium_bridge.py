@@ -220,6 +220,7 @@ class CDP:
     def drain_offer_json(self) -> None:
         """Validate offers JSON in memory without retaining offer values."""
         pending, self.pending_offer_json_responses = self.pending_offer_json_responses, []
+        retry: list[tuple[str, int]] = []
         for request_id, status in pending[:10]:
             if not request_id or status != 200:
                 continue
@@ -239,7 +240,12 @@ class CDP:
                     self.offer_json_rows = matching_rows
                     print("MONEY_STORAGE_OFFERS_JSON status=200 rows=%s" % matching_rows, flush=True)
             except Exception as exc:
-                print("MONEY_STORAGE_OFFERS_JSON unavailable=%s" % type(exc).__name__, flush=True)
+                # responseReceived may arrive before loadingFinished; retry
+                # the body lookup on the next bridge loop without logging data.
+                retry.append((request_id, status))
+                print("MONEY_STORAGE_OFFERS_JSON pending=%s" % type(exc).__name__, flush=True)
+        if retry:
+            self.pending_offer_json_responses = retry + self.pending_offer_json_responses
 
     def evaluate(self, expression: str, await_promise: bool = True):
         result = self.command(
