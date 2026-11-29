@@ -231,6 +231,10 @@ elif [ "$TARGET" = "sberkassa" ]; then
   # Existing ERUB -> RUB deals collector. Keep its scope unchanged.
   CHROMIUM_START_URL="about:blank"
   BRIDGE_SCRIPT="scripts/sberkassa_chromium_probe.py"
+elif [ "$TARGET" = "sberkassa_diagnostic" ]; then
+  # Diagnostic attaches to about:blank, enables CDP, then navigates to deals.
+  CHROMIUM_START_URL="about:blank"
+  BRIDGE_SCRIPT="scripts/sberkassa_page_discovery.py"
 elif [ "$TARGET" = "sberkassa_exchange" ]; then
   # Separate authenticated /exchange discovery probe. It blocks all
   # non-GET requests and never changes page controls.
@@ -527,6 +531,9 @@ elif [ "$TARGET" = "money_storage_auth" ]; then
   python3 scripts/money_storage_session_persistence.py >/tmp/eid-browser.log 2>&1 &
 elif [ "$TARGET" = "money_storage" ] && [ "$INSPECT_CURRENCY_FORM" = "true" ]; then
   MONEY_STORAGE_FORM_INSPECTION=1 python3 "$BRIDGE_SCRIPT" >/tmp/eid-browser.log 2>&1 &
+elif [ "$TARGET" = "sberkassa_diagnostic" ]; then
+  SBERKASSA_DIAGNOSTIC_STATUS_FILE=/tmp/sberkassa-diagnostic-status \
+    python3 "$BRIDGE_SCRIPT" >/tmp/sberkassa-diagnostic-browser.log 2>&1 &
 elif [ "$TARGET" = "sberkassa" ] && [ "$COLLECTION_EVENT_NAME" = "push" ]; then
   # Push-triggered test uses the previously saved session only. If it
   # expired, fail closed instead of waiting for a manual login.
@@ -710,7 +717,32 @@ BROWSER_LOG_LINES=0
 STATUS=""
 echo "BROWSER_DIAGNOSTIC_STREAM=STARTED"
 for i in $(seq 1 900); do
-  if [ "$TARGET" = "sberkassa_all" ]; then
+  if [ "$TARGET" = "sberkassa_diagnostic" ]; then
+    DIAG_STATUS="$(cat /tmp/sberkassa-diagnostic-status 2>/dev/null || echo RUNNING)"
+    echo "SBERKASSA_DIAGNOSTIC_STATUS=$DIAG_STATUS"
+    if [ "$DIAG_STATUS" = "completed" ]; then
+      if python3 -c 'import json; d=json.load(open("sberkassa-page-discovery.json")); raise SystemExit(0 if d.get("authenticated_page_confirmed") else 1)'; then
+        printf '%s\n' sberkassa > session-authenticated.txt
+        printf '%s\n' profile_ready > sberkassa-profile-ready.txt
+        echo "SBERKASSA_DIAGNOSTIC_AUTHENTICATED_PROFILE=VERIFIED"
+        echo "SBERKASSA_DIAGNOSTIC_COMPLETE=YES"
+        grep -E '^SBERKASSA_DIAGNOSTIC_' /tmp/sberkassa-diagnostic-browser.log | tail -n 40 || true
+        exit 0
+      fi
+      echo "SBERKASSA_DIAGNOSTIC_AUTH_NOT_CONFIRMED"
+      cat /tmp/sberkassa-diagnostic-browser.log || true
+      exit 1
+    fi
+    if [ "$DIAG_STATUS" = "no_sberkassa_responses_observed" ] || [ "$DIAG_STATUS" = "failed" ]; then
+      cat /tmp/sberkassa-diagnostic-browser.log || true
+      exit 1
+    fi
+    if ! kill -0 "$BRIDGE_PID" 2>/dev/null; then
+      cat /tmp/sberkassa-diagnostic-browser.log || true
+      echo "SBERKASSA_DIAGNOSTIC_PROCESS_EXITED"
+      exit 1
+    fi
+  elif [ "$TARGET" = "sberkassa_all" ]; then
     SX_STATUS="$(cat /tmp/sberkassa-exchange-status 2>/dev/null || echo WAITING)"
     SS_STATUS="$(cat /tmp/sberkassa-sell-status 2>/dev/null || echo NOT_STARTED)"
     echo "SBERKASSA_SEQUENTIAL_STATUS exchange=$SX_STATUS deals=$SS_STATUS stage=$SBERKASSA_DEALS_STARTED"
