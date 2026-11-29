@@ -479,7 +479,7 @@ def main() -> int:
               : (String(rateElement.getAttribute('value') || '').trim() ? 'value_attribute'
                 : (String(rateElement.getAttribute('data-rate') || '').trim() ? 'data_rate'
                   : (String(rateElement.innerText || '').trim() ? 'innerText' : 'textContent'))))
-            : 'missing_element'));
+            : 'missing_element')));
           return {
             url:location.href,
             rate_numeric_text:rateCandidate,
