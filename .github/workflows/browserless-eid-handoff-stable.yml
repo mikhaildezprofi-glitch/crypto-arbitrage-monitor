@@ -478,22 +478,3 @@ jobs:
           path: session-check-results/
           if-no-files-found: warn
           retention-days: 3
- "$LOG_FILE"; then
-            echo "SESSION_CHECK_FAILED: protected wallet bootstrap did not return HTTP 200"
-            exit 1
-          fi
-          {
-            echo "## Money Storage restored-session authorization verification"
-            echo "- A fresh Chromium process restored the encrypted profile saved by the interactive authorization job."
-            echo "- The protected /deals page returned HTTP 200 without a login or expired-session marker."
-            echo "- No offers API, quote values, or freshness data were requested."
-          } >> "$GITHUB_STEP_SUMMARY"
-
-      - name: Upload sanitized session-check diagnostics
-        if: always()
-        uses: actions/upload-artifact@v5
-        with:
-          name: money-storage-session-check-results
-          path: session-check-results/
-          if-no-files-found: warn
-          retention-days: 3
