@@ -658,12 +658,12 @@ for i in $(seq 1 900); do
       case "$SS_STATUS" in SBERKASSA_CAPTURE_COMPLETE|SBERKASSA_CAPTURE_FAILED|SBERKASSA_CAPTURE_TIMEOUT|AUTH_TIMEOUT|SBERKASSA_PROCESS_EXITED) ;; *) SS_STATUS="SBERKASSA_PROCESS_EXITED";; esac
     fi
     if ! kill -0 "$SBERKASSA_EXCHANGE_PID" 2>/dev/null; then
-      case "$SX_STATUS" in SBERKASSA_EXCHANGE_INSPECTION_COMPLETE|SBERKASSA_EXCHANGE_AUTH_TIMEOUT|SBERKASSA_EXCHANGE_SESSION_EXPIRED|SBERKASSA_EXCHANGE_SELECTION_TIMEOUT|SBERKASSA_EXCHANGE_PROCESS_EXITED) ;; *) SX_STATUS="SBERKASSA_EXCHANGE_PROCESS_EXITED";; esac
+      case "$SX_STATUS" in SBERKASSA_EXCHANGE_INSPECTION_COMPLETE|SBERKASSA_EXCHANGE_AUTH_TIMEOUT|SBERKASSA_EXCHANGE_SELECTION_TIMEOUT|SBERKASSA_EXCHANGE_PROBE_FAILED|SBERKASSA_EXCHANGE_PROCESS_EXITED) ;; *) SX_STATUS="SBERKASSA_EXCHANGE_PROCESS_EXITED";; esac
     fi
     MS_TERMINAL=0; SS_TERMINAL=0; SX_TERMINAL=0
     case "$MS_STATUS" in OFFERS_READ_OK|OFFERS_READ_FAILED|AUTH_REQUIRED|AUTH_TIMEOUT|MONEY_STORAGE_RETURN_TIMEOUT|MONEY_STORAGE_PROCESS_EXITED) MS_TERMINAL=1;; esac
     case "$SS_STATUS" in SBERKASSA_CAPTURE_COMPLETE|SBERKASSA_CAPTURE_FAILED|SBERKASSA_CAPTURE_TIMEOUT|AUTH_TIMEOUT|SBERKASSA_PROCESS_EXITED) SS_TERMINAL=1;; esac
-    case "$SX_STATUS" in SBERKASSA_EXCHANGE_INSPECTION_COMPLETE|SBERKASSA_EXCHANGE_AUTH_TIMEOUT|SBERKASSA_EXCHANGE_SESSION_EXPIRED|SBERKASSA_EXCHANGE_SELECTION_TIMEOUT|SBERKASSA_EXCHANGE_PROCESS_EXITED) SX_TERMINAL=1;; esac
+    case "$SX_STATUS" in SBERKASSA_EXCHANGE_INSPECTION_COMPLETE|SBERKASSA_EXCHANGE_AUTH_TIMEOUT|SBERKASSA_EXCHANGE_SELECTION_TIMEOUT|SBERKASSA_EXCHANGE_PROBE_FAILED|SBERKASSA_EXCHANGE_PROCESS_EXITED) SX_TERMINAL=1;; esac
     if [ "$MS_TERMINAL" = "1" ] && [ "$SS_TERMINAL" = "1" ] && [ "$SX_TERMINAL" = "1" ]; then
       echo "SHARED_BROWSER_ALL_COLLECTORS_TERMINAL=YES"
       echo "SHARED_BROWSER_FINAL_STATUS money_storage=$MS_STATUS sberkassa_deals=$SS_STATUS sberkassa_exchange=$SX_STATUS"
@@ -842,6 +842,13 @@ elif [ "$TARGET" = "sberkassa" ]; then
 else
   FINAL_SS_STATUS=""
 fi
+if [ "$TARGET" = "all" ]; then
+  FINAL_SX_STATUS="$(cat /tmp/sberkassa-exchange-status 2>/dev/null || echo UNKNOWN)"
+elif [ "$TARGET" = "sberkassa_exchange" ]; then
+  FINAL_SX_STATUS="$(cat /tmp/eid-auth-status 2>/dev/null || echo UNKNOWN)"
+else
+  FINAL_SX_STATUS=""
+fi
 if [ ! -s sberkassa-diagnostic-report.json ] && [ "$FINAL_SS_STATUS" = "SBERKASSA_WAITING_FOR_LOGIN" ]; then
   python3 - <<'PY'
 import json
@@ -893,6 +900,61 @@ Path("sberkassa-diagnostic-report.json").write_text(
     json.dumps(report, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
 )
 print("SBERKASSA_DIAGNOSTIC_REPORT_WRITTEN=sberkassa-diagnostic-report.json")
+PY
+fi
+if [ ! -s sberkassa-exchange-diagnostic-report.json ] && { [ "$FINAL_SX_STATUS" = "SBERKASSA_EXCHANGE_WAITING_FOR_AUTH" ] || [ "$FINAL_SX_STATUS" = "SBERKASSA_EXCHANGE_SESSION_EXPIRED" ]; }; then
+  python3 - <<'PY'
+import json
+from datetime import datetime, timezone
+from pathlib import Path
+
+report = {
+    "schema_version": 1,
+    "source": "sberkassa.site",
+    "page": "/exchange",
+    "read_only": True,
+    "captured_at_utc": datetime.now(timezone.utc).isoformat(),
+    "status": "AUTH_REQUIRED",
+    "phase": "authentication",
+    "reason": "manual_login_not_completed_within_30_minute_browser_window",
+    "details": {
+        "manual_login_required": True,
+        "browser_kept_open_during_wait": True,
+        "quote_capture_started": False,
+        "no_quote_saved": True,
+    },
+}
+Path("sberkassa-exchange-diagnostic-report.json").write_text(
+    json.dumps(report, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
+)
+print("SBERKASSA_EXCHANGE_DIAGNOSTIC_REPORT_WRITTEN=sberkassa-exchange-diagnostic-report.json")
+PY
+elif [ ! -s sberkassa-exchange-diagnostic-report.json ] && [ "$FINAL_SX_STATUS" = "SBERKASSA_EXCHANGE_SESSION_AUTHENTICATED" ]; then
+  python3 - <<'PY'
+import json
+from datetime import datetime, timezone
+from pathlib import Path
+
+report = {
+    "schema_version": 1,
+    "source": "sberkassa.site",
+    "page": "/exchange",
+    "read_only": True,
+    "captured_at_utc": datetime.now(timezone.utc).isoformat(),
+    "status": "SBERKASSA_EXCHANGE_CAPTURE_TIMEOUT",
+    "phase": "currency_selection_or_rate_capture",
+    "reason": "authenticated_but_exchange_inspection_not_completed_within_30_minute_browser_window",
+    "details": {
+        "manual_login_required": False,
+        "session_authenticated": True,
+        "quote_capture_started": True,
+        "no_quote_saved": True,
+    },
+}
+Path("sberkassa-exchange-diagnostic-report.json").write_text(
+    json.dumps(report, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
+)
+print("SBERKASSA_EXCHANGE_DIAGNOSTIC_REPORT_WRITTEN=sberkassa-exchange-diagnostic-report.json")
 PY
 fi
 echo "EID_SESSION_TIMEOUT"
