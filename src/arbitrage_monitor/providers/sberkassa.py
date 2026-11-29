@@ -127,7 +127,7 @@ def build_erub_rub_offer_quote(
     *,
     now: datetime | None = None,
 ) -> SberkassaOfferQuote:
-    """Evaluate freshness across all matching offers and average first 20 rates."""
+    """Evaluate freshness across all offer cards and average first 20 back_rate values."""
     collected_at = now or datetime.now(timezone.utc)
     if collected_at.tzinfo is None:
         collected_at = collected_at.replace(tzinfo=timezone.utc)
@@ -157,7 +157,7 @@ def build_erub_rub_offer_quote(
 
 
 class SberkassaSnapshotQuoteProvider:
-    """Read sanitized ERUB -> RUB offers captured from the exact public-deals query."""
+    """Read sanitized offer cards captured from the Everyone Offers deals page."""
 
     def __init__(self, snapshot_path: str = "sberkassa-current-inspection.json", *, max_snapshot_age_seconds: int = 900):
         if max_snapshot_age_seconds <= 0:
@@ -197,21 +197,18 @@ class SberkassaSnapshotQuoteProvider:
         request = page.get("offer_request", {})
         if (
             request.get("path") != "/public_deals/fetch"
-            or {str(request.get("from", "")).upper(), str(request.get("to", "")).upper()} != {"ERUB", "RUB"}
             or request.get("status") != 200
         ):
-            raise RuntimeError("Sberkassa offers were not fetched using the verified ERUB/RUB deals request.")
+            raise RuntimeError("Sberkassa offers were not fetched from a successful public-deals request.")
         records = page.get("offer_records")
         if not isinstance(records, list) or not records:
-            raise RuntimeError("Sberkassa snapshot contains no normalized ERUB -> RUB offers.")
+            raise RuntimeError("Sberkassa snapshot contains no offer cards with back_rate.")
 
         normalized = []
         for row in records:
             if not isinstance(row, dict):
                 raise RuntimeError("Sberkassa snapshot contains a malformed offer record.")
             normalized.append({
-                "from_currency": "ERUB",
-                "to_currency": "RUB",
                 "back_rate": row.get("back_rate"),
                 "create_time": row.get("create_time"),
             })
