@@ -19,8 +19,8 @@ class MoneyStorageCurrencySelectionTests(unittest.TestCase):
         self.assertIn('fromControl.setValue(fromKey, true)', source)
         self.assertIn('const ok = fromCode === "USDT" && toCode === "ECR";', source)
         self.assertIn('toControl.setValue(toKey, true)', source)
-        self.assertIn('from.dispatchEvent(new Event("change", { bubbles: true }))', source)
-        self.assertIn('to.dispatchEvent(new Event("change", { bubbles: true }))', source)
+        self.assertIn("Do not use Tom Select's silent mode", source)
+        self.assertIn("page-originated GET with from=USDT&to=ECR", source)
         self.assertIn('selected_Give_USDT_Receive_ECR', source)
 
     def test_pair_selection_runs_before_the_authenticated_offers_reader(self):
