@@ -45,9 +45,9 @@ class SberkassaProbeSyntaxTests(unittest.TestCase):
         self.assertIn('batch["request"].get("from")', source)
         self.assertIn('batch["request"].get("to")', source)
         self.assertIn("CDP_RECONNECTED same_target_id=", source)
-        self.assertIn("SBERKASSA_PAGE_DATA_CAPTURED_NO_ERUB_RUB_QUOTE", source)
+        self.assertIn("SBERKASSA_PAGE_DIRECTION_VALIDATED", source)
         self.assertIn("WebSocketConnectionClosedException", source)
-        self.assertIn("SBERKASSA_ERUB_RUB_VALIDATED", source)
+        self.assertIn("build_page_selected_offer_quote", source)
         self.assertIn("SBERKASSA_SESSION=RESTORED_PROFILE_REUSED", source)
         self.assertNotIn("SBERKASSA_AUTO_NAVIGATE=exchange", source)
         self.assertIn("sberkassa-profile-ready.txt", source)
@@ -95,13 +95,13 @@ class SberkassaProbeSyntaxTests(unittest.TestCase):
     def test_sberkassa_uses_the_agreed_independent_freshness_and_average_rules(self):
         project_root = Path(__file__).resolve().parents[1]
         readme = (project_root / "README.md").read_text(encoding="utf-8")
-        self.assertIn("retain both `ERUB → RUB` and `RUB → ERUB` batches with the actual", readme)
-        self.assertIn("Only an actual `ERUB → RUB` batch can produce the ERUB/RUB quote", readme)
-        self.assertIn("save that raw batch as captured page data but do not publish an ERUB/RUB quote", readme)
+        self.assertIn("Capture only the latest request for the pair currently selected on the page", readme)
+        self.assertIn("If the page pair is `RUB → ERUB`, select `back_rate`", readme)
+        self.assertIn("If the page pair is `ERUB → RUB`, select `rate`", readme)
         self.assertIn("15 minutes before collection", readme)
         self.assertIn("regardless of their creation times", readme)
-        self.assertIn("Average the first 20 `back_rate` values", readme)
-        self.assertIn("`rate` is retained as source data but is not used in the average", readme)
+        self.assertIn("Average the first 20 selected-field values", readme)
+        self.assertIn("The workflow then closes Chromium", readme)
         self.assertIn("single rate", readme)
 
     def test_sberkassa_workflow_starts_from_its_own_login_page(self):
