@@ -43,7 +43,7 @@ def extract_offer_candidates(payload: object) -> list[dict[str, str | None]]:
         if depth > 12 or len(records) >= MAX_SCAN_RECORDS:
             return
         if isinstance(node, dict):
-            if "back_rate" in node:
+            if "back_rate" in node or "create_time" in node:
                 records.append({
                     "back_rate": scalar(node.get("back_rate")),
                     "create_time": scalar(node.get("create_time")),
@@ -255,9 +255,9 @@ def main() -> int:
                 rate, fresh, freshest = write_artifact(request, records)
                 age = (datetime.now(timezone.utc) - freshest).total_seconds() if freshest else None
                 print("SBERKASSA_SESSION_AUTHENTICATED=YES", flush=True)
-                print("SBERKASSA_PAGE_OFFERS captured=20 from=RUB to=ERUB status=200", flush=True)
+                print("SBERKASSA_PAGE_OFFERS candidates=%s from=RUB to=ERUB status=200" % len(records)", flush=True)
                 print("SBERKASSA_BACK_RATE_AVERAGE=" + str(rate), flush=True)
-                print("SBERKASSA_CREATE_TIME_COUNT=20", flush=True)
+                print("SBERKASSA_CREATE_TIME_SCAN_COUNT=%s" % len(records)", flush=True)
                 print("SBERKASSA_FRESHNESS=" + ("FRESH" if fresh else "STALE"), flush=True)
                 if age is not None:
                     print("SBERKASSA_FRESHEST_CREATE_TIME_AGE_SECONDS=%.1f" % age, flush=True)
