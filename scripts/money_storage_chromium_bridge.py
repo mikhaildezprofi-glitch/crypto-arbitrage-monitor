@@ -766,10 +766,9 @@ def main() -> int:
             ):
                 post_eid_navigation_attempted = True
                 print("EID_RETURN=ACCOUNT_CONFIRMED; opening the Everyone Offers tab", flush=True)
-                # Persist the browser profile as soon as the provider's normal
-                # E-ID callback returns to its own account domain. Do not make
-                # profile persistence depend on the offers endpoint/parser:
-                # quote inspection may fail independently of a valid login.
+                # Record the normal E-ID callback as a candidate only.
+                # The final authentication marker is written later, and only
+                # after the site's protected /api/get_wallets request returns 200.
                 profile_ready = Path(os.environ["GITHUB_WORKSPACE"]) / "money-storage-profile-ready.txt"
                 profile_ready.write_text("profile_ready\\n", encoding="utf-8")
                 print("CHROMIUM_PROFILE_PERSISTENCE=ELIGIBLE_AFTER_EID_RETURN", flush=True)
@@ -859,10 +858,10 @@ def main() -> int:
                         flush=True,
                     )
                     with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as summary:
-                        summary.write("\\n## Money Storage restored-session check\\n")
-                        summary.write("- The encrypted profile was restored in a fresh Chromium process.\\n")
-                        summary.write("- The protected /deals document returned HTTP 200 without a login/session-expired marker.\\n")
-                        summary.write("- No offers API, quote values, or freshness data were read.\\n")
+                        summary.write("\n## Money Storage restored-session check\n")
+                        summary.write("- The encrypted profile was restored in a fresh Chromium process.\n")
+                        summary.write("- The protected /deals document and /api/get_wallets both returned HTTP 200 without a login/session-expired marker.\n")
+                        summary.write("- The /public_deals/fetch offers endpoint was blocked; no quote values or freshness data were read.\n")
                     return 0
 
             if now - last_diag >= 20:
