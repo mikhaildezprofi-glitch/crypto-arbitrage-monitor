@@ -37,12 +37,11 @@ Starting capital is a runtime setting and has not been fixed at 1000 USDT. All f
 
 ### Sberkassa: ERUB -> RUB
 
-- Open only `/deals#tab-3`, tab «Всем предлагают».
-- Do not set or change the page currency filter. Its selected pair does not determine which cards are eligible.
-- Include only cards whose own currency fields identify ERUB/RUB or RUB/ERUB. Exclude all other currency pairs and cards whose pair cannot be identified.
-- Do not reorder card currencies or invert any rate. Use each eligible card's `back_rate` field as provided and ignore `rate` completely.
-- Average the first 20 eligible cards in source order, or all eligible cards if fewer. Any missing, non-numeric, non-finite, zero, or negative selected `back_rate`, or an empty eligible list, invalidates the quote.
-- Freshness is independent from rate selection: at least one eligible card must have a valid `create_time` within the 15 minutes before collection (900 seconds). Future or invalid timestamps do not prove freshness. Older eligible cards remain in the first-20 average regardless of their creation times.
+- Use only `/deals#tab-3`, tab «Всем предлагают».
+- The actual page-originated request must establish `from=ERUB&to=RUB`; request metadata can establish direction only when per-row currency IDs are not exposed.
+- Use only `back_rate` and ignore `rate` completely. The quote is the arithmetic mean of the selected `back_rate` values.
+- Average the first 20 correctly directed offers in source order, regardless of their creation times, or all if fewer. The quote is the arithmetic mean of `back_rate` for those offers. Any missing, non-numeric, non-finite, zero, or negative selected `back_rate`, or an empty list, invalidates the quote.
+- Freshness is independent from rate selection: at least one correctly directed offer must have a valid `create_time` within the 15 minutes before collection (900 seconds). Future or invalid timestamps do not prove freshness. Older offers remain in the first-20 average regardless of their creation times.
 - Ignore fees, amounts, reserves, limits, volumes, liquidity, and partial execution.
 
 ### Sberkassa: RUB -> USDT
