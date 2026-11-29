@@ -20,7 +20,7 @@ class SberkassaProbeSyntaxTests(unittest.TestCase):
         self.assertIn('"offer_request": {}', source)
         self.assertIn('safe_query.get("from") == "ERUB"', source)
         self.assertIn('safe_query.get("to") == "RUB"', source)
-        self.assertIn('"SBERKASSA_ERUB_RUB_OFFERS captured=%s status=%s"', source)
+        self.assertIn('"SBERKASSA_PAGE_OFFERS captured=%s from=%s to=%s status=%s"', source)
         self.assertIn("sberkassa-current-inspection.json", source)
         self.assertIn("eid_provider_seen", source)
         # The Sberkassa collector remains on the approved deals tab only.
@@ -94,7 +94,7 @@ class SberkassaProbeSyntaxTests(unittest.TestCase):
     def test_sberkassa_uses_the_agreed_independent_freshness_and_average_rules(self):
         project_root = Path(__file__).resolve().parents[1]
         readme = (project_root / "README.md").read_text(encoding="utf-8")
-        self.assertIn("retain both `ERUB → RUB` and `RUB → ERUB` page requests", readme)
+        self.assertIn("retain both `ERUB → RUB` and `RUB → ERUB` batches with the actual", readme)
         self.assertIn("only the `ERUB → RUB` batch can produce the ERUB/RUB quote", readme)
         self.assertIn("15 minutes before collection", readme)
         self.assertIn("regardless of their creation times", readme)
