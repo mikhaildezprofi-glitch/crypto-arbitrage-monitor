@@ -62,7 +62,7 @@ class MoneyStorageOfferFreshnessTests(unittest.TestCase):
                     return {
                         "method": "GET",
                         "status": 200,
-                        "finalUrl": "https://storage.money/public_deals/fetch?offset=0&limit=20&from=ECR&to=USDT",
+                        "finalUrl": "https://storage.money/public_deals/fetch?offset=0&limit=20&from=USDT&to=ECR",
                         "contentType": "application/json",
                         "text": json.dumps(payload),
                     }
@@ -85,14 +85,14 @@ class MoneyStorageOfferFreshnessTests(unittest.TestCase):
                     return {
                         "blockedNonGet": True,
                         "method": "POST",
-                        "requestUrl": "https://storage.money/public_deals/fetch?offset=0&limit=20&from=ECR&to=USDT",
+                        "requestUrl": "https://storage.money/public_deals/fetch?offset=0&limit=20&from=USDT&to=ECR",
                     }
                 raise AssertionError("Unexpected browser evaluation.")
 
         with self.assertRaisesRegex(RuntimeError, "non-GET method POST; blocked by read-only policy"):
             fetch_from_authenticated_page(NonGetCapturePage())
 
-    def test_reader_rejects_captured_response_with_wrong_offer_query(self):
+    def test_reader_accepts_page_request_for_selected_give_usdt_receive_ecr_pair(self):
         now = datetime.now(timezone.utc)
         payload = {
             "result": "ok",
@@ -117,10 +117,12 @@ class MoneyStorageOfferFreshnessTests(unittest.TestCase):
                 raise AssertionError("Unexpected browser evaluation.")
 
         page = WrongQueryPage()
-        with self.assertRaisesRegex(RuntimeError, "did not match the approved offers endpoint"):
-            fetch_from_authenticated_page(page)
-        self.assertIn('q.get("from") === "ECR"', page.selection_script)
-        self.assertIn('q.get("to") === "USDT"', page.selection_script)
+        with tempfile.TemporaryDirectory() as workspace:
+            with patch.dict(os.environ, {"GITHUB_WORKSPACE": workspace}):
+                snapshot = fetch_from_authenticated_page(page)
+        self.assertEqual(snapshot["rate"], "0.25")
+        self.assertIn('q.get("from") === "USDT"', page.selection_script)
+        self.assertIn('q.get("to") === "ECR"', page.selection_script)
         self.assertIn('captures.find(item => item && !item.blockedNonGet', page.selection_script)
 
 
