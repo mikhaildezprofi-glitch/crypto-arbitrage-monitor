@@ -137,21 +137,22 @@ class SnapshotProviderTests(unittest.TestCase):
             },
         }
 
-    def test_sberkassa_snapshot_provider_uses_first_20_back_rates_and_create_time_freshness(self):
+    def test_sberkassa_erub_to_rub_page_uses_rate_and_create_time_freshness(self):
         with tempfile.TemporaryDirectory() as directory:
             path = self.write_json(directory, "sber.json", self.sber_snapshot())
             quote = SberkassaSnapshotQuoteProvider(path).fetch_quote()
         self.assertEqual(quote.pair, "ERUB/RUB")
-        self.assertEqual(quote.rate, Decimal("26.0"))
+        self.assertEqual(quote.rate, Decimal("0.0385185"))
         self.assertEqual(quote.observed_at, NOW)
 
-    def test_sberkassa_snapshot_does_not_relabel_reverse_direction_as_erub_rub(self):
+    def test_sberkassa_rub_to_erub_page_uses_back_rate(self):
         with tempfile.TemporaryDirectory() as directory:
             path = self.write_json(directory, "sber.json", self.sber_snapshot(request_from="RUB", request_to="ERUB"))
-            with self.assertRaisesRegex(RuntimeError, "no page-originated ERUB -> RUB offers"):
-                SberkassaSnapshotQuoteProvider(path).fetch_quote()
+            quote = SberkassaSnapshotQuoteProvider(path).fetch_quote()
+        self.assertEqual(quote.pair, "ERUB/RUB")
+        self.assertEqual(quote.rate, Decimal("26.0"))
 
-    def test_sberkassa_snapshot_uses_erub_rub_batch_when_both_directions_exist(self):
+    def test_sberkassa_snapshot_uses_only_the_latest_page_selected_direction(self):
         payload = self.sber_snapshot()
         reverse = {
             "request": {
@@ -163,6 +164,8 @@ class SnapshotProviderTests(unittest.TestCase):
             ],
         }
         payload["pages"]["deals_everyone_offers"]["offer_batches"].append(reverse)
+        payload["pages"]["deals_everyone_offers"]["offer_request"] = reverse["request"]
+        payload["pages"]["deals_everyone_offers"]["offer_records"] = reverse["records"]
         with tempfile.TemporaryDirectory() as directory:
             path = self.write_json(directory, "sber.json", payload)
             quote = SberkassaSnapshotQuoteProvider(path).fetch_quote()
