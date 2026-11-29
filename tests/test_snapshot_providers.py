@@ -17,11 +17,10 @@ NOW = datetime.now(timezone.utc)
 
 
 class SnapshotProviderTests(unittest.TestCase):
-    def test_sberkassa_extractor_preserves_both_original_rate_fields_and_creation_time(self):
+    def test_sberkassa_extractor_keeps_only_back_rate_and_creation_time(self):
         payload = {
             "data": [{
                 "back_rate": "28.8",
-                "rate": "0.03472222",
                 "create_time": "1795968000",
             }]
         }
