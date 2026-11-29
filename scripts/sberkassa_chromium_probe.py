@@ -414,8 +414,8 @@ class CDP:
                         records = extract_erub_rub_offer_records(payload)
                         captured["offer_request"] = {
                             "path": path,
-                            "from": "ERUB",
-                            "to": "RUB",
+                            "from": safe_query.get("from", ""),
+                            "to": safe_query.get("to", ""),
                             "status": status,
                         }
                         captured["offer_records"] = records
