@@ -30,7 +30,11 @@ class FourStepRunnerSyntaxTests(unittest.TestCase):
         self.assertIn("MONEY_STORAGE_SNAPSHOT:", workflow)
         self.assertIn("SBERKASSA_SNAPSHOT:", workflow)
         self.assertIn("workflow_call:", reusable)
-        self.assertIn("chromium-profile-money_storage-${{ github.ref_name }}-${{ inputs.target || 'manual' }}-", reusable)
+        self.assertIn("PROFILE_SCOPE:", reusable)
+        self.assertIn("chromium-profile-${{ env.PROFILE_SCOPE }}-${{ github.ref_name }}-", reusable)
+        self.assertIn("sberkassa-profile-ready.txt", reusable)
+        self.assertIn("CHROMIUM_PROFILE_SAVE_GUARD=SBERKASSA_AUTHENTICATED", reusable)
+        self.assertIn("CHROMIUM_PROFILE_SAVE_GUARD=MONEY_STORAGE_AUTHENTICATED", reusable)
         self.assertIn("four-step-quote-test-${{ github.ref }}", workflow)
         self.assertIn("  cancel-in-progress: false", workflow)
 
