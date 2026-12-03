@@ -17,6 +17,15 @@ def main() -> int:
         print("SBERKASSA_PIPELINE_STEP=AUTH_ONLY_FAILED", flush=True)
         return auth_result
 
+    auth_status_file = Path("/tmp/sberkassa-auth-status")
+    auth_status = auth_status_file.read_text(encoding="utf-8").strip() if auth_status_file.exists() else ""
+    if auth_status not in {"SBERKASSA_AUTHENTICATED", "SBERKASSA_RESTORED_PROFILE_ROUTE_STABLE"}:
+        WORKFLOW_STATUS.write_text("AUTH_TIMEOUT", encoding="utf-8")
+        print("SBERKASSA_PIPELINE_STEP=AUTH_STATUS_MISSING", flush=True)
+        return 1
+    # The collector reads this handoff file. Keep the auth-only probe unchanged.
+    WORKFLOW_STATUS.write_text(auth_status, encoding="utf-8")
+
     print("SBERKASSA_PIPELINE_STEP=API_COLLECTOR_START", flush=True)
     result = collector_main()
     if result == 0:
