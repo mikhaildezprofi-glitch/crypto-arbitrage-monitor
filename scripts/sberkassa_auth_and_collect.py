@@ -1,7 +1,14 @@
 """Run the unchanged auth-only probe, then the separate API collector."""
 from __future__ import annotations
 
+import sys
 from pathlib import Path
+
+# Direct script execution puts scripts/ at sys.path[0], not the project root.
+# Add the root so the sibling scripts namespace package is importable.
+PROJECT_ROOT = Path(__file__).resolve().parents[1]
+if str(PROJECT_ROOT) not in sys.path:
+    sys.path.insert(0, str(PROJECT_ROOT))
 
 from scripts.sberkassa_auth_only import main as auth_main
 from scripts.sberkassa_api_collector import main as collector_main
