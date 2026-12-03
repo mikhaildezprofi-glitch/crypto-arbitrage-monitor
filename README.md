@@ -40,7 +40,7 @@ Starting capital is a runtime setting and has not been fixed at 1000 USDT. All f
 - Use only `/deals#tab-3`, tab «Всем предлагают».
 - The actual page-originated request must establish `from=ERUB&to=RUB`; request metadata can establish direction only when per-row currency IDs are not exposed.
 - Use only `back_rate` and ignore `rate` completely. The quote is the arithmetic mean of the selected `back_rate` values.
-- Average the exactly the first 20 correctly directed offers in source order, regardless of their creation times; fewer than 20 makes the quote unavailable. The quote is the arithmetic mean of `back_rate` for those offers. Any missing, non-numeric, non-finite, zero, or negative selected `back_rate`, or an empty list, invalidates the quote.
+- Average exactly the first 20 correctly directed offers in source order, regardless of their creation times; fewer than 20 makes the quote unavailable. The quote is the arithmetic mean of `back_rate` for those offers. Any missing, non-numeric, non-finite, zero, or negative selected `back_rate`, or an empty list, invalidates the quote.
 - Freshness is independent from rate selection: at least one correctly directed offer must have a valid `create_time` within the 15 minutes before collection (900 seconds). Future or invalid timestamps do not prove freshness. Older offers remain in the first-20 average regardless of their creation times.
 - Ignore fees, amounts, reserves, limits, volumes, liquidity, and partial execution.
 
@@ -67,7 +67,7 @@ Implemented:
 - Read-only BlackBit and Winance public API adapters.
 - Money Storage authenticated page-response capture and normalized snapshot validation.
 - Sberkassa ERUB -> RUB offer parsing, first-20 `back_rate` average, requiring at least 20 valid offers, and 15-minute `create_time` freshness helper.
-- Sberkassa browser diagnostics that separately inspect `/deals#tab-3` and `/exchange`.
+- Sberkassa `/deals#tab-3` API-only collector. The `/exchange` quote leg is disabled until a network-only API schema and independent freshness signal are verified.
 - A common five-key quote collector that records per-source errors, rejects stale/missing quotes, and now connects the full five-step Decimal calculator to a normalized 1 USDT pre-fee estimate.
 - Encrypted Chromium profile persistence, session-first browser startup, and a supervised E-ID fallback.
 - Consolidated operating rules in [docs/OPERATIONS_STATUS.md](docs/OPERATIONS_STATUS.md).
