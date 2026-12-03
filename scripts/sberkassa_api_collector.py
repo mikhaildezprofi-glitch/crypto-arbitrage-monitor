@@ -230,6 +230,7 @@ def page_targets() -> list[dict]:
         if item.get("type") == "page"
         and item.get("webSocketDebuggerUrl")
         and urlparse(str(item.get("url", ""))).hostname == API_HOST
+        and urlparse(str(item.get("url", ""))).path.rstrip("/") == "/deals"
     ]
 
 
