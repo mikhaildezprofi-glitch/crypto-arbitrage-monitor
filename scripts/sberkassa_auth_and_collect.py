@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+import os
 import sys
 from pathlib import Path
 
@@ -48,6 +49,10 @@ def main() -> int:
         print("SBERKASSA_PIPELINE_STEP=AUTH_STATUS_MISSING", flush=True)
         return 1
     WORKFLOW_STATUS.write_text(auth_status, encoding="utf-8")
+
+    if os.environ.get("SBERKASSA_AUTH_ONLY", "0") == "1":
+        print("SBERKASSA_PIPELINE_STEP=AUTH_ONLY_COMPLETE", flush=True)
+        return 0
 
     print("SBERKASSA_PIPELINE_STEP=API_COLLECTOR_START", flush=True)
     result = collector_main()
