@@ -14,7 +14,7 @@ import urllib.request
 from datetime import datetime, timedelta, timezone
 from decimal import Decimal, InvalidOperation
 from pathlib import Path
-from urllib.parse import urlparse
+from urllib.parse import parse_qs, urlparse
 
 
 DEBUG_ENDPOINT = "http://127.0.0.1:9222/json/list"
@@ -280,21 +280,56 @@ class ApiObserver:
     def handle_event(self, message: dict) -> None:
         method = message.get("method")
         params = message.get("params", {})
-        if method == "Network.requestWillBeSent":
+        if method == "Fetch.requestPaused":
+            request = params.get("request", {})
+            parsed = urlparse(str(request.get("url", "")))
+            request_method = str(request.get("method", "UNKNOWN")).upper()
+            request_id = str(params.get("requestId", ""))
+            if parsed.hostname == API_HOST and request_method != "GET":
+                self.next_id += 1
+                self.ws.send(json.dumps({
+                    "id": self.next_id,
+                    "method": "Fetch.failRequest",
+                    "params": {"requestId": request_id, "errorReason": "BlockedByClient"},
+                }))
+                self.reporter.log(
+                    "non_get_request_blocked", "OK",
+                    "Заблокирован не-GET запрос к Sberkassa.",
+                    path=parsed.path,
+                )
+            else:
+                self.next_id += 1
+                self.ws.send(json.dumps({
+                    "id": self.next_id,
+                    "method": "Fetch.continueRequest",
+                    "params": {"requestId": request_id},
+                }))
+        elif method == "Network.requestWillBeSent":
             request = params.get("request", {})
             parsed = urlparse(str(request.get("url", "")))
             if parsed.hostname == API_HOST and parsed.path.endswith(API_PATH_SUFFIX):
                 request_id = str(params.get("requestId", ""))
+                request_method = str(request.get("method", "UNKNOWN")).upper()
+                query = parse_qs(parsed.query, keep_blank_values=True)
+                source = query.get("from", [""])[0].upper()
+                target = query.get("to", [""])[0].upper()
+                if request_method != "GET":
+                    raise CollectionError("Запрос Sberkassa API должен использовать GET.")
+                if source != "ERUB" or target != "RUB":
+                    raise CollectionError("Естественный API-запрос имеет неверное направление: требуется ERUB -> RUB.")
                 self.requests[request_id] = {
-                    "method": str(request.get("method", "UNKNOWN")).upper(),
+                    "method": request_method,
                     "path": parsed.path,
+                    "from": source,
+                    "to": target,
                 }
                 self.reporter.log(
                     "api_request_seen",
                     "OK",
-                    "Обнаружен естественный запрос страницы к API.",
-                    method=self.requests[request_id]["method"],
+                    "Обнаружен естественный GET-запрос страницы к API.",
+                    method=request_method,
                     path=parsed.path,
+                    direction="ERUB->RUB",
                 )
         elif method == "Network.responseReceived":
             request_id = str(params.get("requestId", ""))
@@ -379,6 +414,7 @@ def main() -> int:
 
         reporter.log("network_observation_enable", "START", "Включение наблюдения только за сетевыми событиями CDP.")
         observer.command("Network.enable", {"maxTotalBufferSize": 10_000_000, "maxResourceBufferSize": MAX_RESPONSE_BYTES})
+        observer.command("Fetch.enable", {"patterns": [{"urlPattern": "https://sberkassa.site/*", "requestStage": "Request"}]})
         observer.command("Page.enable")
         reporter.log("network_observation_enable", "OK", "Network и Page CDP domains включены; DOM и browser storage не читаются.")
 
