@@ -49,7 +49,7 @@ jobs:
         env:
           PYTHONPATH: src
           MONEY_STORAGE_SNAPSHOT: artifacts/money-storage-current-offers/money-storage-current-offers.json
-          SBERKASSA_SNAPSHOT: artifacts/sberkassa-current-inspection/sberkassa-current-inspection.json
+          SBERKASSA_SNAPSHOT: artifacts/sberkassa-current-api-offers/sberkassa-current-offers.json
         run: |
           set -euo pipefail
           python scripts/run_four_step_quote_test.py | tee four-step-quote-report.json
