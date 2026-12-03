@@ -74,31 +74,27 @@ class SnapshotProviderTests(unittest.TestCase):
 
     def sber_snapshot(self, *, created_at=None, request_from="ERUB", request_to="RUB"):
         created = (created_at or NOW).isoformat()
+        fresh = created_at is None or (NOW - created_at).total_seconds() <= 900
         return {
             "source": "sberkassa.site",
+            "page": "/deals#tab-3",
             "read_only": True,
-            "captured_at_utc": NOW.isoformat(),
-            "pages": {
-                "deals_everyone_offers": {
-                    "url_path": "/deals#tab-3",
-                    "offer_request": {
-                        "path": "/public_deals/fetch",
-                        "from": request_from,
-                        "to": request_to,
-                        "status": 200,
-                    },
-                    "offer_records": [
-                        *[
-                            {"back_rate": "25.0", "create_time": created}
-                            for _ in range(10)
-                        ],
-                        *[
-                            {"back_rate": "27.0", "create_time": (NOW - timedelta(hours=2)).isoformat()}
-                            for _ in range(10)
-                        ],
-                    ],
-                }
+            "request": {
+                "method": "GET", "path": "/public_deals/fetch",
+                "from": request_from, "to": request_to, "status": 200,
             },
+            "collected_at_utc": NOW.isoformat(),
+            "data_fields_used": ["back_rate", "create_time"],
+            "data_fields_not_used_or_saved": ["rate"],
+            "selected_offer_count": 20,
+            "api_offer_count": 20,
+            "fresh_create_time_found": fresh,
+            "freshest_create_time_utc": created,
+            "freshness_age_seconds": 0 if fresh else 960,
+            "offers": [
+                *[{"back_rate": "25.0", "create_time": created} for _ in range(10)],
+                *[{"back_rate": "27.0", "create_time": (NOW - timedelta(hours=2)).isoformat()} for _ in range(10)],
+            ],
         }
 
     def test_sberkassa_snapshot_provider_uses_first_20_back_rates_and_create_time_freshness(self):
@@ -117,17 +113,25 @@ class SnapshotProviderTests(unittest.TestCase):
 
     def test_sberkassa_snapshot_rejects_stale_snapshot(self):
         payload = self.sber_snapshot()
-        payload["captured_at_utc"] = (NOW - timedelta(minutes=16)).isoformat()
+        payload["collected_at_utc"] = (NOW - timedelta(minutes=16)).isoformat()
         with tempfile.TemporaryDirectory() as directory:
             path = self.write_json(directory, "sber.json", payload)
-            with self.assertRaisesRegex(RuntimeError, "snapshot is future-dated or stale"):
+            with self.assertRaisesRegex(RuntimeError, "API artifact is future-dated or stale"):
                 SberkassaSnapshotQuoteProvider(path).fetch_quote()
 
     def test_sberkassa_snapshot_rejects_stale_offers(self):
         payload = self.sber_snapshot(created_at=NOW - timedelta(minutes=16))
         with tempfile.TemporaryDirectory() as directory:
             path = self.write_json(directory, "sber.json", payload)
-            with self.assertRaisesRegex(RuntimeError, "no_offer_created_within_15_minutes"):
+            with self.assertRaisesRegex(RuntimeError, "no fresh create_time evidence"):
+                SberkassaSnapshotQuoteProvider(path).fetch_quote()
+
+    def test_sberkassa_snapshot_rejects_rate_field_in_offer_records(self):
+        payload = self.sber_snapshot()
+        payload["offers"][0]["rate"] = "0.04"
+        with tempfile.TemporaryDirectory() as directory:
+            path = self.write_json(directory, "sber.json", payload)
+            with self.assertRaisesRegex(RuntimeError, "unexpected or missing fields"):
                 SberkassaSnapshotQuoteProvider(path).fetch_quote()
 
 
