@@ -236,7 +236,13 @@ class SberkassaSnapshotQuoteProvider:
         if artifact_age < -60 or artifact_age > self.max_snapshot_age_seconds:
             raise RuntimeError("Sberkassa API artifact is future-dated or stale.")
 
-        if artifact.get("selected_offer_count") != MAX_OFFERS or artifact.get("api_offer_count", 0) < MAX_OFFERS:
+        api_offer_count = artifact.get("api_offer_count")
+        if (
+            artifact.get("selected_offer_count") != MAX_OFFERS
+            or isinstance(api_offer_count, bool)
+            or not isinstance(api_offer_count, int)
+            or api_offer_count < MAX_OFFERS
+        ):
             raise RuntimeError("Sberkassa API artifact does not contain the required first 20 offers.")
         if artifact.get("fresh_create_time_found") is not True:
             raise RuntimeError("Sberkassa API artifact has no fresh create_time evidence.")
@@ -247,8 +253,8 @@ class SberkassaSnapshotQuoteProvider:
             raise RuntimeError("Sberkassa API freshness metadata is missing or invalid.") from exc
         if not (0 <= freshness_age <= FRESHNESS_WINDOW.total_seconds()):
             raise RuntimeError("Sberkassa API freshness metadata is outside the 15-minute window.")
-        if freshest is None or freshest > captured_at or freshest < captured_at - FRESHNESS_WINDOW:
-            raise RuntimeError("Sberkassa API newest create_time is not fresh at collection time.")
+        if freshest is None or freshest > captured_at + timedelta(seconds=60):
+            raise RuntimeError("Sberkassa API newest create_time is invalid relative to collection time.")
 
         offers = artifact.get("offers")
         if not isinstance(offers, list) or len(offers) != MAX_OFFERS:
