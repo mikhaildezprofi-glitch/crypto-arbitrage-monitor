@@ -353,29 +353,65 @@ jobs:
             https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-linux-amd64 \
             -o /tmp/cloudflared
           sudo install -m 0755 /tmp/cloudflared /usr/local/bin/cloudflared
-          cloudflared tunnel --no-autoupdate --url http://127.0.0.1:8080 >/tmp/cloudflared.log 2>&1 &
-          TUNNEL_PID=$!
-
           cleanup_all() {
-            kill "$TUNNEL_PID" "$BROWSER_PID" "${BRIDGE_PID:-}" 2>/dev/null || true
+            if [ -n "${TUNNEL_PID:-}" ]; then
+              kill "$TUNNEL_PID" 2>/dev/null || true
+              wait "$TUNNEL_PID" 2>/dev/null || true
+            fi
+            kill "$BROWSER_PID" "${BRIDGE_PID:-}" 2>/dev/null || true
             cleanup
           }
           trap cleanup_all EXIT
 
+          # Quick Tunnels are temporary and may be rate-limited.
+          # Retry a bounded number of times with backoff; do not expose secrets.
           TUNNEL_URL=""
-          for i in $(seq 1 90); do
-            TUNNEL_URL="$(grep -Eo 'https://[a-zA-Z0-9.-]+\.trycloudflare\.com' /tmp/cloudflared.log | head -n 1 || true)"
-            if [ -n "$TUNNEL_URL" ]; then break; fi
-            if ! kill -0 "$TUNNEL_PID" 2>/dev/null; then
-              echo "CLOUDFLARED_EXITED_BEFORE_TUNNEL_URL"
-              tail -n 80 /tmp/cloudflared.log
-              exit 1
+          TUNNEL_PID=""
+          for attempt in 1 2 3 4; do
+            TUNNEL_LOG="/tmp/cloudflared-attempt-${attempt}.log"
+            : > "$TUNNEL_LOG"
+            echo "QUICK_TUNNEL_ATTEMPT=${attempt}/4"
+            cloudflared tunnel --no-autoupdate --url http://127.0.0.1:8080 >"$TUNNEL_LOG" 2>&1 &
+            TUNNEL_PID=$!
+
+            for i in $(seq 1 45); do
+              TUNNEL_URL="$(grep -Eo 'https://[a-zA-Z0-9.-]+\.trycloudflare\.com' "$TUNNEL_LOG" | head -n 1 || true)"
+              if [ -n "$TUNNEL_URL" ]; then
+                echo "QUICK_TUNNEL_CREATED_ON_ATTEMPT=${attempt}"
+                break
+              fi
+              if ! kill -0 "$TUNNEL_PID" 2>/dev/null; then break; fi
+              sleep 2
+            done
+
+            if [ -n "$TUNNEL_URL" ]; then
+              cp "$TUNNEL_LOG" /tmp/cloudflared.log
+              break
             fi
-            sleep 2
+
+            echo "QUICK_TUNNEL_ATTEMPT_FAILED=${attempt}"
+            tail -n 35 "$TUNNEL_LOG" || true
+            kill "$TUNNEL_PID" 2>/dev/null || true
+            wait "$TUNNEL_PID" 2>/dev/null || true
+            TUNNEL_PID=""
+
+            if [ "$attempt" -lt 4 ]; then
+              case "$attempt" in
+                1) delay=30 ;;
+                2) delay=60 ;;
+                3) delay=120 ;;
+              esac
+              echo "QUICK_TUNNEL_RETRY_WAIT_SECONDS=$delay"
+              sleep "$delay"
+            fi
           done
+
           if [ -z "$TUNNEL_URL" ]; then
-            echo "TUNNEL_URL_NOT_CREATED"
-            tail -n 100 /tmp/cloudflared.log
+            echo "TUNNEL_URL_NOT_CREATED_AFTER_4_ATTEMPTS"
+            for log in /tmp/cloudflared-attempt-*.log; do
+              echo "CLOUDFLARED_LOG=$log"
+              tail -n 60 "$log" || true
+            done
             exit 1
           fi
 
