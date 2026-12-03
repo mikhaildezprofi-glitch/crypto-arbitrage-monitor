@@ -44,6 +44,18 @@ class SberkassaProbeSyntaxTests(unittest.TestCase):
         self.assertNotIn("indexedDB", source)
         self.assertNotIn("caches.open", source)
 
+    def test_api_artifacts_are_published_by_the_browser_job_only(self):
+        root = Path(__file__).resolve().parents[1]
+        workflow = (root / ".github" / "workflows" / "browserless-eid-handoff-stable.yml").read_text(encoding="utf-8")
+        boundary = workflow.index("  # After the owner completes the one-time interactive E-ID handoff")
+        offers_step = workflow.index("name: Publish Sberkassa current API offers")
+        report_step = workflow.index("name: Publish Sberkassa API collection report")
+        self.assertLess(offers_step, boundary)
+        self.assertLess(report_step, boundary)
+        self.assertIn("sberkassa-current-api-offers", workflow)
+        self.assertIn("sberkassa-api-collection-report", workflow)
+        self.assertNotIn("sberkassa-exchange-dom-diagnostic", workflow)
+
     def test_auth_only_probe_blob_is_preserved(self):
         root = Path(__file__).resolve().parents[1]
         data = (root / "scripts" / "sberkassa_auth_only.py").read_bytes()
