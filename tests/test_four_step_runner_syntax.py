@@ -29,6 +29,7 @@ class FourStepRunnerSyntaxTests(unittest.TestCase):
         self.assertIn("        continue-on-error: true", workflow)
         self.assertIn("MONEY_STORAGE_SNAPSHOT:", workflow)
         self.assertIn("SBERKASSA_SNAPSHOT:", workflow)
+        self.assertIn("sberkassa-current-api-offers/sberkassa-current-offers.json", workflow)
         self.assertIn("workflow_call:", reusable)
         self.assertIn("chromium-profile-money_storage-${{ github.ref_name }}-${{ inputs.target || 'manual' }}-", reusable)
         self.assertIn("four-step-quote-test-${{ github.ref }}", workflow)
