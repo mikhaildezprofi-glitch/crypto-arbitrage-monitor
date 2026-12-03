@@ -387,3 +387,21 @@ jobs:
           path: session-check-results/
           if-no-files-found: warn
           retention-days: 3
+
+      - name: Publish Sberkassa current API offers
+        if: always() && hashFiles('sberkassa-current-offers.json') != ''
+        uses: actions/upload-artifact@v5
+        with:
+          name: sberkassa-current-api-offers
+          path: sberkassa-current-offers.json
+          if-no-files-found: error
+          retention-days: 1
+
+      - name: Publish Sberkassa API collection report
+        if: always() && hashFiles('sberkassa-api-collection-report.json') != ''
+        uses: actions/upload-artifact@v5
+        with:
+          name: sberkassa-api-collection-report
+          path: sberkassa-api-collection-report.json
+          if-no-files-found: error
+          retention-days: 3
