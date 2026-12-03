@@ -1,10 +1,14 @@
+import json
+import tempfile
 import unittest
+from pathlib import Path
 from datetime import datetime, timedelta, timezone
 from decimal import Decimal
 
 from arbitrage_monitor.providers.sberkassa import (
     build_erub_rub_offer_quote,
     extract_erub_rub_offer_records,
+    SberkassaSnapshotQuoteProvider,
 )
 
 
@@ -117,6 +121,60 @@ class SberkassaOfferQuoteTests(unittest.TestCase):
         quote = build_erub_rub_offer_quote({"offers": rows}, now=NOW)
         self.assertEqual(quote.rate, Decimal("10"))
         self.assertEqual(quote.selected_offer_count, 20)
+
+    def test_snapshot_provider_consumes_api_collector_artifact(self):
+        now = datetime.now(timezone.utc)
+        offers = [
+            {"back_rate": "25.0", "create_time": (now - timedelta(minutes=20)).isoformat()},
+            *[{"back_rate": "25.1", "create_time": (now - timedelta(minutes=20)).isoformat()} for _ in range(18)],
+            {"back_rate": "26.0", "create_time": (now - timedelta(minutes=5)).isoformat()},
+        ]
+        artifact = {
+            "schema_version": 1,
+            "source": "sberkassa.site",
+            "page": "/deals#tab-3",
+            "read_only": True,
+            "request": {"method": "GET", "path": "/public_deals/fetch", "from": "ERUB", "to": "RUB", "status": 200},
+            "collected_at_utc": now.isoformat(),
+            "data_fields_used": ["back_rate", "create_time"],
+            "data_fields_not_used_or_saved": ["rate"],
+            "selected_offer_count": 20,
+            "api_offer_count": 20,
+            "fresh_create_time_found": True,
+            "freshest_create_time_utc": (now - timedelta(minutes=5)).isoformat(),
+            "freshness_age_seconds": 300,
+            "offers": offers,
+        }
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "sberkassa-current-offers.json"
+            path.write_text(json.dumps(artifact), encoding="utf-8")
+            quote = SberkassaSnapshotQuoteProvider(str(path)).fetch_quote()
+        self.assertEqual(quote.pair, "ERUB/RUB")
+        self.assertEqual(quote.rate, Decimal("25.145"))
+        self.assertEqual(quote.observed_at, now)
+
+    def test_snapshot_provider_rejects_legacy_snapshot_schema(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "legacy.json"
+            path.write_text(json.dumps({"source": "sberkassa.site", "read_only": True, "captured_at_utc": datetime.now(timezone.utc).isoformat()}), encoding="utf-8")
+            with self.assertRaisesRegex(RuntimeError, "page is invalid"):
+                SberkassaSnapshotQuoteProvider(str(path)).fetch_quote()
+
+    def test_snapshot_provider_rejects_rate_field_in_saved_offer_records(self):
+        now = datetime.now(timezone.utc)
+        artifact = {
+            "source": "sberkassa.site", "page": "/deals#tab-3", "read_only": True,
+            "request": {"method": "GET", "path": "/public_deals/fetch", "from": "ERUB", "to": "RUB", "status": 200},
+            "collected_at_utc": now.isoformat(), "data_fields_used": ["back_rate", "create_time"],
+            "data_fields_not_used_or_saved": ["rate"], "selected_offer_count": 20, "api_offer_count": 20,
+            "fresh_create_time_found": True, "freshest_create_time_utc": now.isoformat(), "freshness_age_seconds": 0,
+            "offers": [{"back_rate": "25", "create_time": now.isoformat(), "rate": "0.04"} for _ in range(20)],
+        }
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "artifact.json"
+            path.write_text(json.dumps(artifact), encoding="utf-8")
+            with self.assertRaisesRegex(RuntimeError, "unexpected or missing fields"):
+                SberkassaSnapshotQuoteProvider(str(path)).fetch_quote()
 
 
 if __name__ == "__main__":
