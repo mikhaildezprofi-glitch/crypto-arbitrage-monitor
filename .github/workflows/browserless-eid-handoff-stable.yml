@@ -197,32 +197,24 @@ jobs:
           if-no-files-found: error
           retention-days: 1
 
-      - name: Publish Sberkassa sanitized inspection
-        if: always() && hashFiles('sberkassa-current-inspection.json') != ''
+
+      - name: Publish Sberkassa current API offers
+        if: always() && hashFiles('sberkassa-current-offers.json') != ''
         uses: actions/upload-artifact@v5
         with:
-          name: sberkassa-current-inspection
-          path: sberkassa-current-inspection.json
+          name: sberkassa-current-api-offers
+          path: sberkassa-current-offers.json
           if-no-files-found: error
           retention-days: 1
 
-      - name: Publish Sberkassa exchange sanitized inspection
-        if: always() && hashFiles('sberkassa-exchange-inspection.json') != ''
+      - name: Publish Sberkassa API collection report
+        if: always() && hashFiles('sberkassa-api-collection-report.json') != ''
         uses: actions/upload-artifact@v5
         with:
-          name: sberkassa-exchange-inspection
-          path: sberkassa-exchange-inspection.json
+          name: sberkassa-api-collection-report
+          path: sberkassa-api-collection-report.json
           if-no-files-found: error
-          retention-days: 1
- 
-      - name: Publish Sberkassa exchange DOM diagnostics
-        if: always() && hashFiles('sberkassa-exchange-dom-diagnostic.json') != ''
-        uses: actions/upload-artifact@v5
-        with:
-          name: sberkassa-exchange-dom-diagnostic
-          path: sberkassa-exchange-dom-diagnostic.json
-          if-no-files-found: error
-          retention-days: 1
+          retention-days: 3
 
   # After the owner completes the one-time interactive E-ID handoff, verify the
   # encrypted profile in one fresh Chromium process. It must read the protected
@@ -386,22 +378,4 @@ jobs:
           name: money-storage-session-check-results
           path: session-check-results/
           if-no-files-found: warn
-          retention-days: 3
-
-      - name: Publish Sberkassa current API offers
-        if: always() && hashFiles('sberkassa-current-offers.json') != ''
-        uses: actions/upload-artifact@v5
-        with:
-          name: sberkassa-current-api-offers
-          path: sberkassa-current-offers.json
-          if-no-files-found: error
-          retention-days: 1
-
-      - name: Publish Sberkassa API collection report
-        if: always() && hashFiles('sberkassa-api-collection-report.json') != ''
-        uses: actions/upload-artifact@v5
-        with:
-          name: sberkassa-api-collection-report
-          path: sberkassa-api-collection-report.json
-          if-no-files-found: error
           retention-days: 3
