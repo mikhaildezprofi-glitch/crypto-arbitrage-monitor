@@ -35,24 +35,13 @@ class FourStepRunnerSyntaxTests(unittest.TestCase):
         self.assertIn("  cancel-in-progress: false", workflow)
 
 
-    def test_full_collection_uses_one_chromium_process_with_three_tabs(self):
+    def test_full_collection_is_blocked_until_exchange_api_schema_is_verified(self):
         root = Path(__file__).resolve().parents[1]
         workflow = (root / ".github" / "workflows" / "full-read-only-collection.yml").read_text(encoding="utf-8")
-        reusable = (root / ".github" / "workflows" / "browserless-eid-handoff-stable.yml").read_text(encoding="utf-8")
-        browser_script = (root / "scripts" / "keep_browser_and_tunnel_alive.sh").read_text(encoding="utf-8")
-        reusable += "\n" + browser_script
-        self.assertIn("target: all", workflow)
-        self.assertIn("needs: [shared-authenticated-browser]", workflow)
-        self.assertIn("one shared Chromium, three tabs", workflow)
-        self.assertIn('EXTRA_START_URLS=("https://sberkassa.site/deals#tab-3" "https://storage.money/deals#tab-3")', reusable)
-        self.assertIn('CHROMIUM_START_URL="https://sberkassa.site/exchange"', reusable)
-        self.assertIn("CHROMIUM_SINGLE_PROCESS=YES", reusable)
-        self.assertIn("SHARED_CHROMIUM_THREE_TARGET_TABS=VERIFIED", reusable)
-        self.assertIn("MONEY_STORAGE_STATUS_FILE=/tmp/money-storage-status", reusable)
-        self.assertIn("SBERKASSA_AUTH_STATUS_FILE=/tmp/sberkassa-auth-status", reusable)
-        self.assertIn("SKIPPED_PENDING_API_SCHEMA", reusable)
-        self.assertIn("SUPPORTED_COLLECTORS_COMPLETE=YES", reusable)
-        self.assertIn("SBERKASSA_EXCHANGE_LEG=PENDING_API_SCHEMA", reusable)
+        self.assertIn("FULL_COLLECTION_BLOCKED=EXCHANGE_API_SCHEMA_NOT_VALIDATED", workflow)
+        self.assertNotIn("run_full_collection.py", workflow)
+        self.assertNotIn("shared-authenticated-browser", workflow)
+        self.assertNotIn("sberkassa-exchange-inspection", workflow)
 
 
     def test_authenticated_profile_cache_uses_attempt_unique_key_and_auth_marker(self):
