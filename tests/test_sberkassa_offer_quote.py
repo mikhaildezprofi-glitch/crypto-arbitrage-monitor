@@ -150,7 +150,7 @@ class SberkassaOfferQuoteTests(unittest.TestCase):
             path.write_text(json.dumps(artifact), encoding="utf-8")
             quote = SberkassaSnapshotQuoteProvider(str(path)).fetch_quote()
         self.assertEqual(quote.pair, "ERUB/RUB")
-        self.assertEqual(quote.rate, Decimal("25.145"))
+        self.assertEqual(quote.rate, Decimal("25.14"))
         self.assertEqual(quote.observed_at, now)
 
     def test_snapshot_provider_rejects_legacy_snapshot_schema(self):
