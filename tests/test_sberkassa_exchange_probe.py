@@ -14,12 +14,11 @@ class SberkassaExchangeProbeTests(unittest.TestCase):
 
     def test_workflow_blocks_legacy_exchange_probe_and_keeps_leg_pending(self):
         root = Path(__file__).resolve().parents[1]
-        workflow = (root / ".github" / "workflows" / "browserless-eid-handoff-stable.yml").read_text(encoding="utf-8")
-        shared = (root / "scripts" / "keep_browser_and_tunnel_alive.sh").read_text(encoding="utf-8")
-        self.assertIn("- sberkassa_exchange", workflow)
-        self.assertIn("SBERKASSA_EXCHANGE_COLLECTION_BLOCKED=LEGACY_DOM_STORAGE_DIAGNOSTICS_RETIRED", shared)
-        self.assertIn("SBERKASSA_EXCHANGE_LEG=PENDING_API_SCHEMA", shared)
-        self.assertNotIn("sberkassa-exchange-dom-diagnostic", workflow)
+        workflow = (root / ".github" / "workflows" / "sberkassa-exchange-inspection.yml").read_text(encoding="utf-8")
+        self.assertIn("SBERKASSA_EXCHANGE_DISCOVERY_BLOCKED=NETWORK_ONLY_API_SCHEMA_REQUIRED", workflow)
+        self.assertNotIn("browserless-eid-handoff-stable.yml", workflow)
+        self.assertNotIn("Runtime.evaluate", workflow)
+        self.assertNotIn("document.", workflow)
 
     def test_three_tab_auth_only_probe_is_read_only_and_checks_exact_tabs(self):
         root = Path(__file__).resolve().parents[1]
