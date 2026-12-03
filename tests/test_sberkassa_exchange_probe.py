@@ -30,6 +30,10 @@ class SberkassaExchangeProbeTests(unittest.TestCase):
         self.assertIn('("sberkassa.site", "/deals")', source)
         self.assertIn('("sberkassa.site", "/exchange")', source)
         self.assertIn("ALL_THREE_TABS_AUTHENTICATED", source)
+        self.assertIn("sberkassa_route_state(item)", source)
+        self.assertIn("classify_sberkassa_route(key, state)", source)
+        self.assertIn("SBERKASSA_AUTH_STATUS_FILE", source)
+        self.assertNotIn("Runtime.evaluate", source[source.index("def sberkassa_route_state"):source.index("def classify(")])
         self.assertIn("TARGETS_FILE", source)
 
     def test_shared_browser_uses_three_distinct_tabs_and_two_supported_collectors(self):
@@ -41,6 +45,7 @@ class SberkassaExchangeProbeTests(unittest.TestCase):
         self.assertIn("CHROMIUM_SINGLE_PROCESS=YES PID=$BROWSER_PID", shared)
         self.assertIn("SUPPORTED_COLLECTORS_COMPLETE=YES", shared)
         self.assertIn("SBERKASSA_EXCHANGE_LEG=PENDING_API_SCHEMA", shared)
+        self.assertIn("SBERKASSA_AUTH_ONLY=1", shared)
         self.assertIn("scripts.sberkassa_auth_and_collect", deals)
         self.assertIn('path.rstrip("/") == "/deals"', api_collector)
 
