@@ -69,7 +69,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          if [ -z "$CHROMIUM_PROFILE_PASSPHRASE" ]; then
+          if [ -z "$CHROMIUM_PROFILE_PASSPHRASE" ] || [ "${#CHROMIUM_PROFILE_PASSPHRASE}" -lt 32 ]; then
             echo "Missing repository secret CHROMIUM_PROFILE_PASSPHRASE. Add a random passphrase of at least 32 characters in Settings > Secrets and variables > Actions."
             exit 1
           fi
