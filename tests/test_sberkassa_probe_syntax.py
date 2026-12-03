@@ -36,6 +36,16 @@ class SberkassaProbeSyntaxTests(unittest.TestCase):
         self.assertIn('name: sberkassa-current-inspection', workflow)
         self.assertIn('path: sberkassa-current-inspection.json', workflow)
 
+    def test_auth_collect_wrapper_adds_project_root_before_imports(self):
+        project_root = Path(__file__).resolve().parents[1]
+        script_path = project_root / "scripts" / "sberkassa_auth_and_collect.py"
+        source = script_path.read_text(encoding="utf-8")
+        compile(source, str(script_path), "exec")
+        root_setup = "PROJECT_ROOT = Path(__file__).resolve().parents[1]"
+        self.assertIn(root_setup, source)
+        self.assertLess(source.index(root_setup), source.index("from scripts.sberkassa_auth_only"))
+        self.assertIn("sys.path.insert(0, str(PROJECT_ROOT))", source)
+
     def test_auth_only_file_matches_the_preserved_git_blob(self):
         import hashlib
         project_root = Path(__file__).resolve().parents[1]
