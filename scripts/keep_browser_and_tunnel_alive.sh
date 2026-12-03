@@ -542,37 +542,47 @@ if [ -n "$CLOUDFLARE_TUNNEL_TOKEN" ]; then
   echo "CLOUDFLARE_NAMED_TUNNEL_START=YES"
 else
   echo "CLOUDFLARE_NAMED_TUNNEL_NOT_CONFIGURED; using temporary Quick Tunnel fallback"
-  for tunnel_attempt in 1 2 3; do
-    : > /tmp/cloudflared.log
-    cloudflared tunnel --no-autoupdate --url http://127.0.0.1:8080 >/tmp/cloudflared.log 2>&1 &
+  TUNNEL_URL=""
+  for tunnel_attempt in 1 2 3 4; do
+    TUNNEL_LOG="/tmp/cloudflared-attempt-${tunnel_attempt}.log"
+    : > "$TUNNEL_LOG"
+    echo "QUICK_TUNNEL_ATTEMPT=${tunnel_attempt}/4"
+    cloudflared tunnel --no-autoupdate --url http://127.0.0.1:8080 >"$TUNNEL_LOG" 2>&1 &
     TUNNEL_PID=$!
-    for i in $(seq 1 60); do
-      TUNNEL_URL="$(grep -Eo 'https://[a-zA-Z0-9.-]+\.trycloudflare\.com' /tmp/cloudflared.log | head -n 1 || true)"
+    for i in $(seq 1 45); do
+      TUNNEL_URL="$(grep -Eo 'https://[a-zA-Z0-9.-]+\.trycloudflare\.com' "$TUNNEL_LOG" | head -n 1 || true)"
       if [ -n "$TUNNEL_URL" ]; then break; fi
       if ! kill -0 "$TUNNEL_PID" 2>/dev/null; then break; fi
       sleep 2
     done
     if [ -n "$TUNNEL_URL" ]; then
+      cp "$TUNNEL_LOG" /tmp/cloudflared.log
       echo "CLOUDFLARE_QUICK_TUNNEL_CREATED attempt=$tunnel_attempt"
       break
     fi
+    echo "QUICK_TUNNEL_ATTEMPT_FAILED=${tunnel_attempt}"
+    tail -n 60 "$TUNNEL_LOG" || true
+    kill -TERM "$TUNNEL_PID" 2>/dev/null || true
     wait "$TUNNEL_PID" 2>/dev/null || true
     TUNNEL_PID=""
-    if grep -Eq 'status 429|HTTP 429| 429:' /tmp/cloudflared.log; then
-      if [ "$tunnel_attempt" -lt 3 ]; then
-        BACKOFF_SECONDS=$((tunnel_attempt * 30))
-        echo "CLOUDFLARE_QUICK_TUNNEL_RATE_LIMITED retry=$((tunnel_attempt + 1))/3 backoff_seconds=$BACKOFF_SECONDS"
-        sleep "$BACKOFF_SECONDS"
-        continue
-      fi
-      echo "CLOUDFLARE_QUICK_TUNNEL_RATE_LIMIT_EXHAUSTED"
-      tail -n 100 /tmp/cloudflared.log
-      exit 1
+    if [ "$tunnel_attempt" -lt 4 ]; then
+      case "$tunnel_attempt" in
+        1) BACKOFF_SECONDS=30 ;;
+        2) BACKOFF_SECONDS=60 ;;
+        3) BACKOFF_SECONDS=120 ;;
+      esac
+      echo "CLOUDFLARE_QUICK_TUNNEL_RETRY_WAIT_SECONDS=$BACKOFF_SECONDS"
+      sleep "$BACKOFF_SECONDS"
     fi
-    echo "CLOUDFLARED_EXITED_BEFORE_TUNNEL_URL attempt=$tunnel_attempt"
-    tail -n 100 /tmp/cloudflared.log
-    exit 1
   done
+  if [ -z "$TUNNEL_URL" ]; then
+    echo "CLOUDFLARE_QUICK_TUNNEL_RATE_LIMIT_EXHAUSTED_AFTER_4_ATTEMPTS"
+    for log in /tmp/cloudflared-attempt-*.log; do
+      echo "CLOUDFLARED_LOG=$log"
+      tail -n 60 "$log" || true
+    done
+    exit 1
+  fi
 fi
 if [ -z "$TUNNEL_URL" ]; then
   echo "TUNNEL_URL_NOT_CREATED"
