@@ -493,6 +493,7 @@ jobs:
 
 
       - name: Encrypt authenticated Sberkassa Chromium profile
+        id: encrypt-profile
         if: success() && inputs.target == 'sberkassa' && hashFiles('sberkassa-profile-ready.txt') != ''
         shell: bash
         run: |
