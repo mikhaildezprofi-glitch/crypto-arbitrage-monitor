@@ -18,6 +18,7 @@ DEBUG_ENDPOINT = "http://127.0.0.1:9222/json/list"
 STATUS_FILE = Path(os.environ.get("SHARED_AUTH_STATUS_FILE", "/tmp/shared-browser-auth-status"))
 TARGETS_FILE = Path(os.environ.get("SHARED_AUTH_TARGETS_FILE", "/tmp/shared-browser-targets.json"))
 DEADLINE_SECONDS = int(os.environ.get("SHARED_AUTH_TIMEOUT_SECONDS", "1800"))
+SBERKASSA_AUTH_STATUS_FILE = Path(os.environ.get("SBERKASSA_AUTH_STATUS_FILE", "/tmp/sberkassa-auth-status"))
 
 EXPECTED = {
     ("sberkassa.site", "/exchange"): ("sberkassa_exchange", "https://sberkassa.site/exchange"),
@@ -137,6 +138,39 @@ def navigate_to_expected(ws_url: str, target_url: str) -> None:
         ws.close()
 
 
+def sberkassa_route_state(item: dict) -> dict:
+    """Use only the current CDP target URL and the URL-only auth probe status."""
+    try:
+        auth_status = SBERKASSA_AUTH_STATUS_FILE.read_text(encoding="utf-8").strip()
+    except OSError:
+        auth_status = ""
+    return {"url": str(item.get("url", "")), "auth_status": auth_status}
+
+
+def classify_sberkassa_route(key: tuple[str, str], state: dict) -> str:
+    parsed = urlparse(str(state.get("url", "")))
+    host = (parsed.hostname or "").lower()
+    path = parsed.path.rstrip("/") or "/"
+    if host == "e-id.cards" or host.endswith(".e-id.cards"):
+        return "EID_HANDOFF_IN_PROGRESS"
+    if host != key[0]:
+        return "AUTH_HANDOFF_IN_PROGRESS"
+    if path != key[1]:
+        if any(part in path.lower() for part in ("login", "auth", "oauth", "signin")):
+            return "LOGIN_REQUIRED"
+        if path in ("/", "/home", "/index.php", "/account"):
+            return "POST_AUTH_REDIRECT_HOME"
+        return "AUTH_HANDOFF_IN_PROGRESS"
+    if state.get("auth_status") in {"SBERKASSA_AUTHENTICATED", "SBERKASSA_RESTORED_PROFILE_ROUTE_STABLE"}:
+        return "AUTHENTICATED"
+    return "AUTHENTICATION_UNCONFIRMED"
+
+
+def sberkassa_diagnostic(state: dict) -> str:
+    parsed = urlparse(str(state.get("url", "")))
+    return "url=%s auth_probe=%s" % (parsed.netloc + parsed.path, state.get("auth_status") or "PENDING")
+
+
 def classify(key: tuple[str, str], state: dict) -> str:
     parsed = urlparse(str(state.get("url", "")))
     host = (parsed.hostname or "").lower()
@@ -246,8 +280,14 @@ def main() -> int:
                         states[name] = "TAB_TARGET_MISSING"
                         continue
                     try:
-                        state = evaluate(item["webSocketDebuggerUrl"])
-                        state_class = classify(key, state)
+                        if key[0] == "sberkassa.site":
+                            state = sberkassa_route_state(item)
+                            state_class = classify_sberkassa_route(key, state)
+                            details[name] = sberkassa_diagnostic(state)
+                        else:
+                            state = evaluate(item["webSocketDebuggerUrl"])
+                            state_class = classify(key, state)
+                            details[name] = diagnostic(key, state)
                         if state_class == "POST_AUTH_REDIRECT_HOME":
                             attempts = redirect_attempts.get(key, 0)
                             last_attempt = redirect_last_attempt.get(key, 0.0)
@@ -271,7 +311,6 @@ def main() -> int:
                                 )
                         else:
                             states[name] = state_class
-                        details[name] = diagnostic(key, state)
                     except Exception as exc:
                         states[name] = "CDP_CHECK_RETRY"
                         details[name] = f"error={type(exc).__name__}"
