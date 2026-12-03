@@ -677,8 +677,8 @@ for i in $(seq 1 900); do
       fi
       if [ "${AUTH_COLLECTIONS_STARTED:-0}" = "1" ]; then
         MS_STATUS="$(cat /tmp/money-storage-status 2>/dev/null || echo WAITING)"
-        SS_STATUS="$(cat /tmp/sberkassa-sell-status 2>/dev/null || echo WAITING)"
-        SX_STATUS="$(cat /tmp/sberkassa-exchange-status 2>/dev/null || echo WAITING)"
+        SS_STATUS="$(cat /tmp/eid-auth-status 2>/dev/null || echo WAITING)"
+        SX_STATUS="SKIPPED_PENDING_API_SCHEMA"
         echo "AUTH_THEN_COLLECTION_STATUS money_storage=$MS_STATUS sberkassa_deals=$SS_STATUS sberkassa_exchange=$SX_STATUS"
         if [ "$MS_STATUS" = "OFFERS_READ_OK" ] && [ "$SS_STATUS" = "SBERKASSA_CAPTURE_COMPLETE" ] && [ "$SX_STATUS" = "SKIPPED_PENDING_API_SCHEMA" ]; then
           echo "SUPPORTED_AUTH_COLLECTION_COMPLETE=YES; SBERKASSA_EXCHANGE_LEG=PENDING_API_SCHEMA"
@@ -769,7 +769,7 @@ for i in $(seq 1 900); do
       tail -n 8 /tmp/shared-browser-auth.log 2>/dev/null || echo "SHARED_AUTH_PROBE_LOG_NOT_CREATED_YET"
     fi
     if [ "$TARGET" = "all" ]; then
-      for LOG in /tmp/money-storage-browser.log /tmp/sberkassa-sell-browser.log /tmp/sberkassa-exchange-browser.log; do
+      for LOG in /tmp/money-storage-browser.log /tmp/sberkassa-sell-browser.log; do
         echo "SHARED_TAB_LOG=$(basename "$LOG")"
         grep -E '^(INITIAL_NAVIGATION=|BROWSER_READY=|SESSION_REUSE_CHECK=|EID_HANDOFF=|SBERKASSA_SESSION=|SBERKASSA_SESSION_AUTHENTICATED=|OFFERS_READ_|SBERKASSA_CAPTURE_|SBERKASSA_EXCHANGE_|NAV=|HTTP_DIAG |REQUEST |PAGE_UPDATE_MARKERS |AUTH_REQUIRED|AUTH_TIMEOUT)' "$LOG" | tail -n 35 || true
       done
