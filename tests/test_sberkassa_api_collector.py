@@ -77,6 +77,22 @@ class SberkassaApiCollectorTests(unittest.TestCase):
         stamp = int(NOW.timestamp() * 1000)
         self.assertEqual(parse_create_time(stamp), NOW)
 
+class SberkassaApiCollectorSafetyTests(unittest.TestCase):
+    def test_runtime_is_get_only_and_checks_exact_offer_direction(self):
+        source = (
+            __import__('pathlib').Path(__file__).resolve().parents[1]
+            / 'scripts' / 'sberkassa_api_collector.py'
+        ).read_text(encoding='utf-8')
+        self.assertIn('Fetch.enable', source)
+        self.assertIn('Fetch.requestPaused', source)
+        self.assertIn('Fetch.failRequest', source)
+        self.assertIn('request_method != "GET"', source)
+        self.assertIn('source != "ERUB" or target != "RUB"', source)
+        self.assertIn('Network.getResponseBody', source)
+        self.assertNotIn('Runtime.evaluate', source)
+        self.assertNotIn('indexedDB', source)
+        self.assertNotIn('caches.open', source)
+
 
 if __name__ == "__main__":
     unittest.main()
