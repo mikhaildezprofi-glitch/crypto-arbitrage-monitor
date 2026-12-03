@@ -29,14 +29,6 @@ def page_targets() -> list[dict]:
     request = urllib.request.Request(DEBUG_ENDPOINT, headers={"Accept": "application/json"})
     with urllib.request.urlopen(request, timeout=5) as response:
         items = json.loads(response.read().decode("utf-8"))
-    # In the shared three-tab browser, bind to the known deals tab ID so an
-    # E-ID redirect on the exchange tab can never replace the deals tab.
-    expected_id = ""
-    try:
-        target_map = json.loads(Path("/tmp/shared-browser-targets.json").read_text(encoding="utf-8"))
-        expected_id = str(target_map.get(TARGET_URL, ""))
-    except (OSError, json.JSONDecodeError):
-        pass
     eligible = [
         item for item in items
         if item.get("type") == "page"
@@ -47,8 +39,6 @@ def page_targets() -> list[dict]:
             or urlparse(str(item.get("url", ""))).hostname == "e-id.cards"
         )
     ]
-    if expected_id:
-        return [item for item in eligible if str(item.get("id", "")) == expected_id]
     # If the E-ID handoff has already started, attach to that tab first.
     return sorted(
         eligible,
