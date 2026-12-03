@@ -439,13 +439,19 @@ elif [ "$TARGET" = "browser_tabs_only" ]; then
   echo "BROWSER_TABS_ONLY=YES; quote collectors are disabled"
   BRIDGE_PID=""
 elif [ "$TARGET" = "auth_only" ]; then
-  echo "THREE_TAB_AUTH_THEN_COLLECT=YES"
+  echo "THREE_TAB_URL_ONLY_AUTH_CHECK=YES"
   if [ "${COLLECTION_EVENT_NAME:-}" = "schedule" ]; then
-    SHARED_AUTH_TIMEOUT_SECONDS=120 SHARED_AUTH_STATUS_FILE=/tmp/shared-browser-auth-status \
+    SBERKASSA_AUTH_ONLY=1 SBERKASSA_AUTH_TIMEOUT_SECONDS=120 SBERKASSA_AUTH_STATUS_FILE=/tmp/sberkassa-auth-status \
+      python3 scripts/sberkassa_chromium_probe.py >/tmp/sberkassa-auth-only.log 2>&1 &
+    SBERKASSA_AUTH_PID=$!
+    SHARED_AUTH_TIMEOUT_SECONDS=120 SHARED_AUTH_STATUS_FILE=/tmp/shared-browser-auth-status SBERKASSA_AUTH_STATUS_FILE=/tmp/sberkassa-auth-status \
       python3 scripts/shared_browser_auth_probe.py >/tmp/shared-browser-auth.log 2>&1 &
     echo "SCHEDULED_SESSION_CHECK=NONINTERACTIVE_120_SECONDS"
   else
-    SHARED_AUTH_TIMEOUT_SECONDS=1800 SHARED_AUTH_STATUS_FILE=/tmp/shared-browser-auth-status \
+    SBERKASSA_AUTH_ONLY=1 SBERKASSA_AUTH_TIMEOUT_SECONDS=1800 SBERKASSA_AUTH_STATUS_FILE=/tmp/sberkassa-auth-status \
+      python3 scripts/sberkassa_chromium_probe.py >/tmp/sberkassa-auth-only.log 2>&1 &
+    SBERKASSA_AUTH_PID=$!
+    SHARED_AUTH_TIMEOUT_SECONDS=1800 SHARED_AUTH_STATUS_FILE=/tmp/shared-browser-auth-status SBERKASSA_AUTH_STATUS_FILE=/tmp/sberkassa-auth-status \
       python3 scripts/shared_browser_auth_probe.py >/tmp/shared-browser-auth.log 2>&1 &
   fi
   BRIDGE_PID=$!
@@ -486,6 +492,10 @@ cleanup_all() {
       kill -TERM "$BRIDGE_PID" 2>/dev/null || true
       wait "$BRIDGE_PID" 2>/dev/null || true
     fi
+  fi
+  if [ "$TARGET" = "auth_only" ] && [ -n "${SBERKASSA_AUTH_PID:-}" ] && kill -0 "$SBERKASSA_AUTH_PID" 2>/dev/null; then
+    kill -TERM "$SBERKASSA_AUTH_PID" 2>/dev/null || true
+    wait "$SBERKASSA_AUTH_PID" 2>/dev/null || true
   fi
 
   # Chromium is multi-process. Stop its dedicated process group, not just
@@ -653,6 +663,12 @@ for i in $(seq 1 900); do
   elif [ "$TARGET" = "browser_tabs_only" ] || [ "$TARGET" = "auth_only" ]; then
     if [ "$TARGET" = "auth_only" ]; then
       AUTH_STATUS="$(cat /tmp/shared-browser-auth-status 2>/dev/null || echo WAITING_FOR_AUTH)"
+      SBERKASSA_AUTH_STATUS="$(cat /tmp/sberkassa-auth-status 2>/dev/null || echo WAITING_FOR_AUTH)"
+      if ! kill -0 "$SBERKASSA_AUTH_PID" 2>/dev/null && [ "$SBERKASSA_AUTH_STATUS" != "SBERKASSA_AUTHENTICATED" ] && [ "$SBERKASSA_AUTH_STATUS" != "SBERKASSA_RESTORED_PROFILE_ROUTE_STABLE" ]; then
+        cat /tmp/sberkassa-auth-only.log || true
+        echo "SBERKASSA_URL_ONLY_AUTH_PROBE_EXITED_BEFORE_SUCCESS"
+        exit 1
+      fi
       if [ "$AUTH_STATUS" = "ALL_THREE_TABS_AUTHENTICATED" ] && [ "${AUTH_COLLECTIONS_STARTED:-0}" != "1" ]; then
         cat /tmp/shared-browser-auth.log
         EXPECTED_MARKERS="$(printf '%s\n' money_storage sberkassa_deals sberkassa_exchange)"
