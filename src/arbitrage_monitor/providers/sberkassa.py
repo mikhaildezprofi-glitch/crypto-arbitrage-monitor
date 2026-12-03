@@ -185,9 +185,9 @@ def build_erub_rub_offer_quote(
 
 
 class SberkassaSnapshotQuoteProvider:
-    """Read sanitized ERUB -> RUB offers captured from the exact public-deals query."""
+    """Read the sanitized artifact emitted by the API-only Deals collector."""
 
-    def __init__(self, snapshot_path: str = "sberkassa-current-inspection.json", *, max_snapshot_age_seconds: int = 900):
+    def __init__(self, snapshot_path: str = "sberkassa-current-offers.json", *, max_snapshot_age_seconds: int = 900):
         if max_snapshot_age_seconds <= 0:
             raise ValueError("max_snapshot_age_seconds must be positive.")
         self.snapshot_path = snapshot_path
@@ -202,60 +202,79 @@ class SberkassaSnapshotQuoteProvider:
         try:
             artifact = json.loads(Path(self.snapshot_path).read_text(encoding="utf-8"))
         except FileNotFoundError as exc:
-            raise RuntimeError("Sberkassa authenticated inspection snapshot is missing.") from exc
+            raise RuntimeError("Sberkassa API offers artifact is missing.") from exc
         except (OSError, json.JSONDecodeError) as exc:
-            raise RuntimeError("Sberkassa inspection snapshot cannot be read.") from exc
+            raise RuntimeError("Sberkassa API offers artifact cannot be read.") from exc
 
-        if not isinstance(artifact, dict) or artifact.get("source") != "sberkassa.site" or artifact.get("read_only") is not True:
-            raise RuntimeError("Sberkassa snapshot source or read-only marker is invalid.")
+        if not isinstance(artifact, dict):
+            raise RuntimeError("Sberkassa API artifact must be a JSON object.")
+        if artifact.get("source") != "sberkassa.site" or artifact.get("page") != "/deals#tab-3":
+            raise RuntimeError("Sberkassa API artifact source or page is invalid.")
+        if artifact.get("read_only") is not True:
+            raise RuntimeError("Sberkassa API artifact is not marked read-only.")
+        if artifact.get("data_fields_used") != ["back_rate", "create_time"]:
+            raise RuntimeError("Sberkassa API artifact contains an unexpected data-field policy.")
+        if artifact.get("data_fields_not_used_or_saved") != ["rate"]:
+            raise RuntimeError("Sberkassa API artifact does not confirm the rate-field exclusion.")
+
+        request = artifact.get("request")
+        if not isinstance(request, dict) or request != {
+            "method": "GET", "path": "/public_deals/fetch",
+            "from": "ERUB", "to": "RUB", "status": 200,
+        }:
+            raise RuntimeError("Sberkassa API request provenance is not the verified ERUB -> RUB GET.")
+
         try:
-            captured_at = datetime.fromisoformat(str(artifact["captured_at_utc"]).replace("Z", "+00:00"))
+            captured_at = datetime.fromisoformat(str(artifact["collected_at_utc"]).replace("Z", "+00:00"))
         except (KeyError, TypeError, ValueError) as exc:
-            raise RuntimeError("Sberkassa snapshot capture time is missing or invalid.") from exc
+            raise RuntimeError("Sberkassa API collection time is missing or invalid.") from exc
         if captured_at.tzinfo is None:
-            captured_at = captured_at.replace(tzinfo=timezone.utc)
+            raise RuntimeError("Sberkassa API collection time must include a timezone.")
         captured_at = captured_at.astimezone(timezone.utc)
-        age = (datetime.now(timezone.utc) - captured_at).total_seconds()
-        if age < -60 or age > self.max_snapshot_age_seconds:
-            raise RuntimeError("Sberkassa inspection snapshot is future-dated or stale.")
+        now = datetime.now(timezone.utc)
+        artifact_age = (now - captured_at).total_seconds()
+        if artifact_age < -60 or artifact_age > self.max_snapshot_age_seconds:
+            raise RuntimeError("Sberkassa API artifact is future-dated or stale.")
 
-        page = artifact.get("pages", {}).get("deals_everyone_offers", {})
-        if page.get("url_path") != "/deals#tab-3":
-            raise RuntimeError("Sberkassa snapshot is not from the Everyone Offers deals tab.")
-        request = page.get("offer_request", {})
-        if (
-            request.get("path") != "/public_deals/fetch"
-            or request.get("from") != "ERUB"
-            or request.get("to") != "RUB"
-            or request.get("status") != 200
-        ):
-            raise RuntimeError("Sberkassa offers were not fetched using the verified ERUB -> RUB request.")
-        records = page.get("offer_records")
-        if not isinstance(records, list) or not records:
-            raise RuntimeError("Sberkassa snapshot contains no normalized ERUB -> RUB offers.")
+        if artifact.get("selected_offer_count") != MAX_OFFERS or artifact.get("api_offer_count", 0) < MAX_OFFERS:
+            raise RuntimeError("Sberkassa API artifact does not contain the required first 20 offers.")
+        if artifact.get("fresh_create_time_found") is not True:
+            raise RuntimeError("Sberkassa API artifact has no fresh create_time evidence.")
+        try:
+            freshness_age = float(artifact["freshness_age_seconds"])
+            freshest = self._freshest_time(artifact["freshest_create_time_utc"])
+        except (KeyError, TypeError, ValueError) as exc:
+            raise RuntimeError("Sberkassa API freshness metadata is missing or invalid.") from exc
+        if not (0 <= freshness_age <= FRESHNESS_WINDOW.total_seconds()):
+            raise RuntimeError("Sberkassa API freshness metadata is outside the 15-minute window.")
+        if freshest is None or freshest > captured_at or freshest < captured_at - FRESHNESS_WINDOW:
+            raise RuntimeError("Sberkassa API newest create_time is not fresh at collection time.")
 
-        normalized = []
-        for row in records:
-            if not isinstance(row, dict):
-                raise RuntimeError("Sberkassa snapshot contains a malformed offer record.")
-            normalized.append({
-                "from_currency": "ERUB",
-                "to_currency": "RUB",
-                "back_rate": row.get("back_rate"),
-                "create_time": row.get("create_time"),
-            })
-        result = build_erub_rub_offer_quote({"offers": normalized}, now=captured_at)
-        if not result.available or result.rate is None:
-            raise RuntimeError(result.reason or "Sberkassa ERUB -> RUB quote is unavailable.")
+        offers = artifact.get("offers")
+        if not isinstance(offers, list) or len(offers) != MAX_OFFERS:
+            raise RuntimeError("Sberkassa API artifact must contain exactly the first 20 offers.")
+        rates = []
+        for row in offers:
+            if not isinstance(row, dict) or set(row) != {"back_rate", "create_time"}:
+                raise RuntimeError("Sberkassa API offer contains unexpected or missing fields.")
+            rate = _parse_rate(row.get("back_rate"))
+            if rate is None:
+                raise RuntimeError("Sberkassa API first 20 offers contain an invalid back_rate.")
+            rates.append(rate)
+        average = sum(rates, Decimal("0")) / Decimal(MAX_OFFERS)
         return Quote(
             source="Sberkassa",
             pair="ERUB/RUB",
             base_currency="ERUB",
             quote_currency="RUB",
-            rate=result.rate,
+            rate=average,
             observed_at=captured_at,
         )
 
+    @staticmethod
+    def _freshest_time(value: Any) -> datetime | None:
+        parsed = _parse_created_at(value)
+        return parsed.astimezone(timezone.utc) if parsed is not None else None
 
 class SberkassaExchangeSnapshotQuoteProvider:
     """Validate the sanitized /exchange browser artifact for RUB -> USDT.
