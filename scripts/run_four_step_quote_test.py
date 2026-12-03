@@ -25,7 +25,7 @@ def main() -> int:
         "money_storage": MoneyStorageSnapshotQuoteProvider(os.getenv("MONEY_STORAGE_SNAPSHOT", "money-storage-current-offers.json")),
         "blackbit": BlackBitQuoteProvider(),
         "winance": WinanceQuoteProvider(),
-        "sberkassa_sell": SberkassaSnapshotQuoteProvider(os.getenv("SBERKASSA_SNAPSHOT", "sberkassa-current-inspection.json")),
+        "sberkassa_sell": SberkassaSnapshotQuoteProvider(os.getenv("SBERKASSA_SNAPSHOT", "sberkassa-current-offers.json")),
     }
     batch = collect_quotes(providers, required_keys=FOUR_STEP_PROVIDER_KEYS)
     report = {
