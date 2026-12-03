@@ -49,9 +49,10 @@ class FourStepRunnerSyntaxTests(unittest.TestCase):
         self.assertIn("CHROMIUM_SINGLE_PROCESS=YES", reusable)
         self.assertIn("SHARED_CHROMIUM_THREE_TARGET_TABS=VERIFIED", reusable)
         self.assertIn("MONEY_STORAGE_STATUS_FILE=/tmp/money-storage-status", reusable)
-        self.assertIn("SBERKASSA_STATUS_FILE=/tmp/sberkassa-sell-status", reusable)
-        self.assertIn("SBERKASSA_EXCHANGE_STATUS_FILE=/tmp/sberkassa-exchange-status", reusable)
-        self.assertIn("ALL_THREE_SHARED_BROWSER_TABS_COMPLETE=YES", reusable)
+        self.assertIn("SBERKASSA_AUTH_STATUS_FILE=/tmp/sberkassa-auth-status", reusable)
+        self.assertIn("SKIPPED_PENDING_API_SCHEMA", reusable)
+        self.assertIn("SUPPORTED_COLLECTORS_COMPLETE=YES", reusable)
+        self.assertIn("SBERKASSA_EXCHANGE_LEG=PENDING_API_SCHEMA", reusable)
 
 
     def test_authenticated_profile_cache_uses_attempt_unique_key_and_auth_marker(self):
