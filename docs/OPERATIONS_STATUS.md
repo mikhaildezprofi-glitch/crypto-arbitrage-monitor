@@ -249,3 +249,5 @@ PR #10 remains Draft and unmerged. The Money Storage and BlackBit live validatio
 - Sanitized artifact `sberkassa-current-inspection`, ID `15061472918`, was uploaded successfully. No raw response body, cookies, or session tokens were published.
 - Unit-test run [45697606894](https://github.com/mikhaildezprofi-glitch/crypto-arbitrage-monitor/actions/runs/45697606894) passed all 134 tests.
 - This clears only Sberkassa ERUB -> RUB. RUB -> USDT remains uncollected and is outside the current deals-only scope; do not open `/exchange`. The five-source report, fee inputs, notification destination, and free-runner cost still require work. No recurring schedule or fund-moving operation is enabled.
+
+- The five-source workflow is deliberately a preflight blocker until Sberkassa RUB -> USDT has a verified network-only API schema and independent successful-refresh freshness signal. The four-source test remains the supported interim validation.
