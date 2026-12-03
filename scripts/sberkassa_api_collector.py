@@ -257,6 +257,8 @@ class ApiObserver:
             pass
 
     def command(self, method: str, params: dict | None = None, timeout: float = 8) -> dict:
+        import websocket
+
         self.next_id += 1
         command_id = self.next_id
         self.ws.send(json.dumps({"id": command_id, "method": method, "params": params or {}}))
@@ -382,6 +384,8 @@ def main() -> int:
         reporter.log("deals_page_navigation", "START", "Открытие выбранной вкладки «Всем предлагают» для естественного API-запроса.")
         observer.command("Page.navigate", {"url": TARGET_URL})
         reporter.log("deals_page_navigation", "OK", "Навигация инициирована; запросы не воспроизводятся вручную.", target=TARGET_URL)
+
+        import websocket
 
         reporter.log("api_wait", "START", "Ожидание естественного ответа /public_deals/fetch.")
         deadline = time.monotonic() + COLLECTION_TIMEOUT_SECONDS
