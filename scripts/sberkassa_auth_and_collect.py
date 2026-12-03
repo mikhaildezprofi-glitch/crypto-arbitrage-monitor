@@ -1,24 +1,41 @@
-"""Run the unchanged auth-only probe, then the separate API collector."""
+"""Run the preserved auth-only probe, then the separate API collector."""
 from __future__ import annotations
 
+import json
 import sys
 from pathlib import Path
 
-# Direct script execution puts scripts/ at sys.path[0], not the project root.
-# Add the root so the sibling scripts namespace package is importable.
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 if str(PROJECT_ROOT) not in sys.path:
     sys.path.insert(0, str(PROJECT_ROOT))
 
-from scripts.sberkassa_auth_only import main as auth_main
+import scripts.sberkassa_auth_only as auth_only
 from scripts.sberkassa_api_collector import main as collector_main
 
 WORKFLOW_STATUS = Path("/tmp/eid-auth-status")
+TARGETS_FILE = Path("/tmp/shared-browser-targets.json")
+
+
+def bind_auth_probe_to_deals_tab() -> None:
+    """Keep the preserved probe attached to the known deals tab in shared Chromium."""
+    original_page_targets = auth_only.page_targets
+
+    def page_targets_for_deals_tab() -> list[dict]:
+        items = original_page_targets()
+        try:
+            target_map = json.loads(TARGETS_FILE.read_text(encoding="utf-8"))
+            expected_id = str(target_map.get(auth_only.TARGET_URL, ""))
+        except (OSError, json.JSONDecodeError):
+            expected_id = ""
+        return [item for item in items if str(item.get("id", "")) == expected_id] if expected_id else items
+
+    auth_only.page_targets = page_targets_for_deals_tab
 
 
 def main() -> int:
+    bind_auth_probe_to_deals_tab()
     print("SBERKASSA_PIPELINE_STEP=AUTH_ONLY_START", flush=True)
-    auth_result = auth_main()
+    auth_result = auth_only.main()
     if auth_result != 0:
         WORKFLOW_STATUS.write_text("AUTH_TIMEOUT", encoding="utf-8")
         print("SBERKASSA_PIPELINE_STEP=AUTH_ONLY_FAILED", flush=True)
@@ -30,7 +47,6 @@ def main() -> int:
         WORKFLOW_STATUS.write_text("AUTH_TIMEOUT", encoding="utf-8")
         print("SBERKASSA_PIPELINE_STEP=AUTH_STATUS_MISSING", flush=True)
         return 1
-    # The collector reads this handoff file. Keep the auth-only probe unchanged.
     WORKFLOW_STATUS.write_text(auth_status, encoding="utf-8")
 
     print("SBERKASSA_PIPELINE_STEP=API_COLLECTOR_START", flush=True)
