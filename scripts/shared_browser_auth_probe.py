@@ -1,7 +1,8 @@
 """Authentication-only check for the three shared Chromium tabs.
 
-Reads page URL/title/status and coarse DOM readiness signals. It never reads
-quote values, API response bodies, cookies, or submits forms.
+For Sberkassa, reads only the existing tab URLs and the separate URL-only
+auth-probe status. Money Storage uses its own coarse page-readiness signals.
+No quote values, API response bodies, cookies, or form submissions are used.
 CAPTCHA/E-ID/MFA remain user-operated.
 """
 from __future__ import annotations
@@ -59,11 +60,6 @@ STATE_EXPRESSION = """(() => {
   const from = document.querySelector('#select_from');
   const to = document.querySelector('#select_to');
   const moneyCurrencyFormReady = !!(visible(from) && visible(to) && from.tomselect && to.tomselect);
-  const sberkassaDealsMarker = /курс\s*:/i.test(body) && /\berub\b/i.test(body) && (/\brub\b/i.test(body) || /рубл/i.test(body));
-  const exchangeFrom = document.querySelector('#currency_fromSelectBoxIt');
-  const exchangeTo = document.querySelector('#currency_toSelectBoxIt');
-  const exchangeRate = document.querySelector('#current_rate');
-  const sberkassaExchangeFormReady = visible(exchangeFrom) && visible(exchangeTo);
   const challenge = /cf-turnstile|verify you are human|checking your browser|проверка браузера|доступ запрещ/.test(body);
   return {
     url: location.href,
@@ -75,8 +71,6 @@ STATE_EXPRESSION = """(() => {
     visibleLoginFormCount: loginForms.length,
     hasLogoutControl,
     moneyCurrencyFormReady,
-    sberkassaDealsMarker,
-    sberkassaExchangeFormReady,
     challenge,
     ready: document.readyState
   };
@@ -213,8 +207,6 @@ def diagnostic(key: tuple[str, str], state: dict) -> str:
         f"password_fields={state.get('visiblePasswordFieldCount', 0)} "
         f"login_forms={state.get('visibleLoginFormCount', 0)} "
         f"money_form={int(bool(state.get('moneyCurrencyFormReady')))} "
-        f"sberkassa_deals_marker={int(bool(state.get('sberkassaDealsMarker')))} "
-        f"sberkassa_exchange_form={int(bool(state.get('sberkassaExchangeFormReady')))} "
         f"explicit_auth_failure={int(bool(state.get('explicitAuthFailure')))}"
     )
 
