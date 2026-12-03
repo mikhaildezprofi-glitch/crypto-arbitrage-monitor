@@ -166,6 +166,11 @@ def build_erub_rub_offer_quote(
     ]
     freshest = max(fresh_times) if fresh_times else None
 
+    if len(matching) < MAX_OFFERS:
+        return SberkassaOfferQuote(
+            None, freshest is not None, freshest, len(matching), len(matching),
+            "fewer_than_20_matching_offers",
+        )
     selected = matching[:MAX_OFFERS]
     if not selected:
         return SberkassaOfferQuote(None, False, freshest, 0, 0, "no_matching_erub_rub_offers")
