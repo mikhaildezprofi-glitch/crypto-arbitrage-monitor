@@ -132,6 +132,57 @@ jobs:
           COLLECTION_EVENT_NAME: ${{ github.event_name }}
         run: bash scripts/keep_browser_and_tunnel_alive.sh
 
+      - name: Export sanitized three-tab authentication diagnostics
+        if: always() && inputs.target == 'auth_only'
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p auth-diagnostics
+          {
+            echo "AUTH_DIAGNOSTICS_VERSION=1"
+            echo "TARGET=auth_only"
+            echo "RUN_ID=${GITHUB_RUN_ID}"
+            echo "RUN_ATTEMPT=${GITHUB_RUN_ATTEMPT}"
+            echo "UTC_TIME=$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+            for item in shared-browser-auth-status sberkassa-auth-status; do
+              if [ -s "/tmp/$item" ]; then
+                printf '%s=' "$item"
+                tr -cd 'A-Za-z0-9_=-' < "/tmp/$item"
+                echo
+              else
+                echo "$item=NOT_RECORDED"
+              fi
+            done
+            echo
+            echo "=== SHARED THREE-TAB PROBE (sanitized) ==="
+            if [ -s /tmp/shared-browser-auth.log ]; then
+              # The probe emits only tab labels, status classes, host/path,
+              # numeric page-readiness signals and exception class names.
+              cat /tmp/shared-browser-auth.log
+            else
+              echo "SHARED_AUTH_LOG_MISSING"
+            fi
+            echo
+            echo "=== BROWSER/TUNNEL PROCESS STATUS ==="
+            for process in chromium cloudflared x11vnc websockify nginx; do
+              if pgrep -x "$process" >/dev/null 2>&1; then
+                echo "$process=RUNNING"
+              else
+                echo "$process=NOT_RUNNING_OR_ALREADY_STOPPED"
+              fi
+            done
+          } > auth-diagnostics/diagnostics.txt
+          chmod 600 auth-diagnostics/diagnostics.txt
+
+      - name: Upload sanitized three-tab authentication diagnostics
+        if: always() && inputs.target == 'auth_only'
+        uses: actions/upload-artifact@v5
+        with:
+          name: three-tab-auth-diagnostics
+          path: auth-diagnostics/diagnostics.txt
+          if-no-files-found: warn
+          retention-days: 7
+
       - name: Encrypt Chromium profile for private cache
         id: encrypt-profile
         # Only auth_only can promote a profile, and only after the shared probe
