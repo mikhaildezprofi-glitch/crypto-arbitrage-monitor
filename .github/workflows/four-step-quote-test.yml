@@ -7,38 +7,29 @@ permissions:
   contents: read
   actions: read
 
-# Serialize complete on-demand runs so two manual clicks cannot race the same
-# encrypted browser profiles or their session handoff.
 concurrency:
   group: four-step-quote-test-${{ github.ref }}
   cancel-in-progress: false
 
 jobs:
-  money-storage:
-    name: Read Money Storage using its encrypted browser profile
+  shared-authenticated-browser:
+    name: Authenticate three tabs and collect supported browser quotes
     uses: ./.github/workflows/browserless-eid-handoff-stable.yml
     with:
-      target: money_storage
-    secrets: inherit
-
-  sberkassa:
-    name: Read Sberkassa using its encrypted browser profile
-    uses: ./.github/workflows/browserless-eid-handoff-stable.yml
-    with:
-      target: sberkassa
+      target: auth_only
     secrets: inherit
 
   collect-four-sources:
     name: Collect and report the four route quotes
     if: always()
-    needs: [money-storage, sberkassa]
+    needs: [shared-authenticated-browser]
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-python@v5
         with:
           python-version: '3.11'
-      - name: Download normalized browser snapshots from this run
+      - name: Download normalized browser snapshots from the shared session
         uses: actions/download-artifact@v5
         with:
           pattern: '*'
