@@ -421,13 +421,12 @@ if [ "$TARGET" = "all" ]; then
   MONEY_STORAGE_STATUS_FILE=/tmp/money-storage-status \
     python3 scripts/money_storage_chromium_bridge.py >/tmp/money-storage-browser.log 2>&1 &
   MONEY_PID=$!
-  SBERKASSA_STATUS_FILE=/tmp/sberkassa-sell-status \
+  SBERKASSA_AUTH_STATUS_FILE=/tmp/sberkassa-auth-status \
     python3 scripts/sberkassa_chromium_probe.py >/tmp/sberkassa-sell-browser.log 2>&1 &
   SBERKASSA_SELL_PID=$!
-  SBERKASSA_EXCHANGE_STATUS_FILE=/tmp/sberkassa-exchange-status \
-    python3 scripts/sberkassa_exchange_chromium_probe.py >/tmp/sberkassa-exchange-browser.log 2>&1 &
-  SBERKASSA_EXCHANGE_PID=$!
-  BRIDGE_PID="$MONEY_PID $SBERKASSA_SELL_PID $SBERKASSA_EXCHANGE_PID"
+  printf '%s\n' "SKIPPED_PENDING_API_SCHEMA" > /tmp/sberkassa-exchange-status
+  echo "SBERKASSA_EXCHANGE_COLLECTION=SKIPPED_PENDING_API_SCHEMA"
+  BRIDGE_PID="$MONEY_PID $SBERKASSA_SELL_PID"
   echo "CHROMIUM_SINGLE_PROCESS=YES PID=$BROWSER_PID"
   echo "CHROMIUM_SHARED_PROFILE=YES"
   echo "CHROMIUM_EXPECTED_TABS=3"
@@ -471,10 +470,10 @@ cleanup_all() {
   local shutdown_failed=0
   # Stop each collector independently and preserve its own status/log result.
   if [ "$TARGET" = "all" ] || { [ "$TARGET" = "auth_only" ] && [ "${AUTH_COLLECTIONS_STARTED:-0}" = "1" ]; }; then
-    for pid in "${MONEY_PID:-}" "${SBERKASSA_SELL_PID:-}" "${SBERKASSA_EXCHANGE_PID:-}"; do
+    for pid in "${MONEY_PID:-}" "${SBERKASSA_SELL_PID:-}"; do
       [ -n "$pid" ] && kill -TERM "$pid" 2>/dev/null || true
     done
-    for pid in "${MONEY_PID:-}" "${SBERKASSA_SELL_PID:-}" "${SBERKASSA_EXCHANGE_PID:-}"; do
+    for pid in "${MONEY_PID:-}" "${SBERKASSA_SELL_PID:-}"; do
       [ -n "$pid" ] && wait "$pid" 2>/dev/null || true
     done
   else
@@ -634,20 +633,18 @@ echo "BROWSER_DIAGNOSTIC_STREAM=STARTED"
 for i in $(seq 1 900); do
   if [ "$TARGET" = "all" ]; then
     MS_STATUS="$(cat /tmp/money-storage-status 2>/dev/null || echo WAITING)"
-    SS_STATUS="$(cat /tmp/sberkassa-sell-status 2>/dev/null || echo WAITING)"
-    SX_STATUS="$(cat /tmp/sberkassa-exchange-status 2>/dev/null || echo WAITING)"
+    SS_STATUS="$(cat /tmp/eid-auth-status 2>/dev/null || echo WAITING)"
+    SX_STATUS="SKIPPED_PENDING_API_SCHEMA"
     echo "SHARED_BROWSER_TAB_STATUS money_storage=$MS_STATUS sberkassa_sell=$SS_STATUS sberkassa_exchange=$SX_STATUS"
-    if [ "$MS_STATUS" = "OFFERS_READ_OK" ] && [ "$SS_STATUS" = "SBERKASSA_CAPTURE_COMPLETE" ] && [ "$SX_STATUS" = "SBERKASSA_EXCHANGE_INSPECTION_COMPLETE" ]; then
-      echo "ALL_THREE_SHARED_BROWSER_TABS_COMPLETE=YES"
-      grep -hE '^(OFFERS_READ_OK|SBERKASSA_CAPTURE_|SBERKASSA_EXCHANGE_INSPECTION_COMPLETE=|SBERKASSA_EXCHANGE_DISPLAYED_RATE=|SBERKASSA_SESSION=|SBERKASSA_SESSION_AUTHENTICATED=)' /tmp/money-storage-browser.log /tmp/sberkassa-sell-browser.log /tmp/sberkassa-exchange-browser.log | tail -n 160 || true
+    if [ "$MS_STATUS" = "OFFERS_READ_OK" ] && [ "$SS_STATUS" = "SBERKASSA_CAPTURE_COMPLETE" ] && [ "$SX_STATUS" = "SKIPPED_PENDING_API_SCHEMA" ]; then
+      echo "SUPPORTED_COLLECTORS_COMPLETE=YES; SBERKASSA_EXCHANGE_LEG=PENDING_API_SCHEMA"
+      grep -hE '^(OFFERS_READ_OK|SBERKASSA_CAPTURE_|SBERKASSA_PIPELINE_STEP=|SBERKASSA_API_COLLECTION=)' /tmp/money-storage-browser.log /tmp/sberkassa-sell-browser.log | tail -n 160 || true
       exit 0
     fi
     case "$MS_STATUS" in OFFERS_READ_FAILED|AUTH_REQUIRED|AUTH_TIMEOUT) echo "MONEY_STORAGE_TAB_FAILED=$MS_STATUS"; cat /tmp/money-storage-browser.log; exit 1;; esac
     case "$SS_STATUS" in SBERKASSA_CAPTURE_FAILED|SBERKASSA_CAPTURE_TIMEOUT|AUTH_TIMEOUT) echo "SBERKASSA_SELL_TAB_FAILED=$SS_STATUS"; cat /tmp/sberkassa-sell-browser.log; exit 1;; esac
-    case "$SX_STATUS" in SBERKASSA_EXCHANGE_AUTH_TIMEOUT|SBERKASSA_EXCHANGE_SESSION_EXPIRED|SBERKASSA_EXCHANGE_SELECTION_TIMEOUT) echo "SBERKASSA_EXCHANGE_TAB_FAILED=$SX_STATUS"; cat /tmp/sberkassa-exchange-browser.log; exit 1;; esac
     if ! kill -0 "$MONEY_PID" 2>/dev/null && [ "$MS_STATUS" != "OFFERS_READ_OK" ]; then cat /tmp/money-storage-browser.log; exit 1; fi
     if ! kill -0 "$SBERKASSA_SELL_PID" 2>/dev/null && [ "$SS_STATUS" != "SBERKASSA_CAPTURE_COMPLETE" ]; then cat /tmp/sberkassa-sell-browser.log; exit 1; fi
-    if ! kill -0 "$SBERKASSA_EXCHANGE_PID" 2>/dev/null && [ "$SX_STATUS" != "SBERKASSA_EXCHANGE_INSPECTION_COMPLETE" ]; then cat /tmp/sberkassa-exchange-browser.log; exit 1; fi
   elif [ "$TARGET" = "browser_tabs_only" ] || [ "$TARGET" = "auth_only" ]; then
     if [ "$TARGET" = "auth_only" ]; then
       AUTH_STATUS="$(cat /tmp/shared-browser-auth-status 2>/dev/null || echo WAITING_FOR_AUTH)"
@@ -683,19 +680,17 @@ for i in $(seq 1 900); do
         SS_STATUS="$(cat /tmp/sberkassa-sell-status 2>/dev/null || echo WAITING)"
         SX_STATUS="$(cat /tmp/sberkassa-exchange-status 2>/dev/null || echo WAITING)"
         echo "AUTH_THEN_COLLECTION_STATUS money_storage=$MS_STATUS sberkassa_deals=$SS_STATUS sberkassa_exchange=$SX_STATUS"
-        if [ "$MS_STATUS" = "OFFERS_READ_OK" ] && [ "$SS_STATUS" = "SBERKASSA_CAPTURE_COMPLETE" ] && [ "$SX_STATUS" = "SBERKASSA_EXCHANGE_INSPECTION_COMPLETE" ]; then
-          echo "AUTH_THEN_COLLECTION_COMPLETE=YES"
-          printf '%s\\n' "ALL_THREE_QUOTE_COLLECTORS_SUCCEEDED" > auth-collection-complete.txt
-          grep -hE '^(OFFERS_READ_OK|SBERKASSA_CAPTURE_|SBERKASSA_EXCHANGE_INSPECTION_COMPLETE=|SBERKASSA_EXCHANGE_DISPLAYED_RATE=|SBERKASSA_SESSION=|SBERKASSA_SESSION_AUTHENTICATED=)' /tmp/money-storage-browser.log /tmp/sberkassa-sell-browser.log /tmp/sberkassa-exchange-browser.log | tail -n 160 || true
+        if [ "$MS_STATUS" = "OFFERS_READ_OK" ] && [ "$SS_STATUS" = "SBERKASSA_CAPTURE_COMPLETE" ] && [ "$SX_STATUS" = "SKIPPED_PENDING_API_SCHEMA" ]; then
+          echo "SUPPORTED_AUTH_COLLECTION_COMPLETE=YES; SBERKASSA_EXCHANGE_LEG=PENDING_API_SCHEMA"
+          printf '%s\\n' "SUPPORTED_QUOTE_COLLECTORS_SUCCEEDED; EXCHANGE_LEG_PENDING_API_SCHEMA" > auth-collection-complete.txt
+          grep -hE '^(OFFERS_READ_OK|SBERKASSA_CAPTURE_|SBERKASSA_PIPELINE_STEP=|SBERKASSA_API_COLLECTION=)' /tmp/money-storage-browser.log /tmp/sberkassa-sell-browser.log | tail -n 160 || true
           exit 0
         fi
         case "$MS_STATUS" in OFFERS_READ_FAILED|AUTH_REQUIRED|AUTH_TIMEOUT) echo "MONEY_STORAGE_TAB_FAILED=$MS_STATUS"; cat /tmp/money-storage-browser.log; exit 1;; esac
         case "$SS_STATUS" in SBERKASSA_CAPTURE_FAILED|SBERKASSA_CAPTURE_TIMEOUT|AUTH_TIMEOUT) echo "SBERKASSA_DEALS_TAB_FAILED=$SS_STATUS"; cat /tmp/sberkassa-sell-browser.log; exit 1;; esac
-        case "$SX_STATUS" in SBERKASSA_EXCHANGE_AUTH_TIMEOUT|SBERKASSA_EXCHANGE_SESSION_EXPIRED|SBERKASSA_EXCHANGE_SELECTION_TIMEOUT) echo "SBERKASSA_EXCHANGE_TAB_FAILED=$SX_STATUS"; cat /tmp/sberkassa-exchange-browser.log; exit 1;; esac
-        if ! kill -0 "$MONEY_PID" 2>/dev/null && [ "$MS_STATUS" != "OFFERS_READ_OK" ]; then cat /tmp/money-storage-browser.log; exit 1; fi
+            if ! kill -0 "$MONEY_PID" 2>/dev/null && [ "$MS_STATUS" != "OFFERS_READ_OK" ]; then cat /tmp/money-storage-browser.log; exit 1; fi
         if ! kill -0 "$SBERKASSA_SELL_PID" 2>/dev/null && [ "$SS_STATUS" != "SBERKASSA_CAPTURE_COMPLETE" ]; then cat /tmp/sberkassa-sell-browser.log; exit 1; fi
-        if ! kill -0 "$SBERKASSA_EXCHANGE_PID" 2>/dev/null && [ "$SX_STATUS" != "SBERKASSA_EXCHANGE_INSPECTION_COMPLETE" ]; then cat /tmp/sberkassa-exchange-browser.log; exit 1; fi
-      elif ! kill -0 "$BRIDGE_PID" 2>/dev/null; then
+          elif ! kill -0 "$BRIDGE_PID" 2>/dev/null; then
         echo "SHARED_AUTH_PROBE_EXITED"
         cat /tmp/shared-browser-auth.log || true
         exit 1
