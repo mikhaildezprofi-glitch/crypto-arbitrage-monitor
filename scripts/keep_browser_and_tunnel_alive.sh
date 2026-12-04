@@ -538,10 +538,14 @@ if [ -n "$CLOUDFLARE_TUNNEL_TOKEN" ]; then
   echo "CLOUDFLARE_NAMED_TUNNEL_START=YES"
 else
   echo "CLOUDFLARE_NAMED_TUNNEL_NOT_CONFIGURED; using temporary Quick Tunnel fallback"
-  TUNNEL_URL=""
+  # A Quick Tunnel hostname can be printed before its DNS record is visible
+  # to the GitHub runner. Treat DNS propagation as part of each tunnel
+  # attempt: if it never resolves, discard that connector and request a fresh
+  # hostname instead of failing the whole E-ID handoff immediately.
   for tunnel_attempt in 1 2 3 4; do
     TUNNEL_LOG="/tmp/cloudflared-attempt-${tunnel_attempt}.log"
     : > "$TUNNEL_LOG"
+    TUNNEL_URL=""
     echo "QUICK_TUNNEL_ATTEMPT=${tunnel_attempt}/4"
     cloudflared tunnel --no-autoupdate --url http://127.0.0.1:8080 >"$TUNNEL_LOG" 2>&1 &
     TUNNEL_PID=$!
@@ -551,28 +555,51 @@ else
       if ! kill -0 "$TUNNEL_PID" 2>/dev/null; then break; fi
       sleep 2
     done
-    if [ -n "$TUNNEL_URL" ]; then
+    if [ -z "$TUNNEL_URL" ]; then
+      echo "QUICK_TUNNEL_HOSTNAME_NOT_CREATED attempt=${tunnel_attempt}"
+      tail -n 60 "$TUNNEL_LOG" || true
+    else
+      echo "CLOUDFLARE_QUICK_TUNNEL_CREATED attempt=${tunnel_attempt}"
       cp "$TUNNEL_LOG" /tmp/cloudflared.log
-      echo "CLOUDFLARE_QUICK_TUNNEL_CREATED attempt=$tunnel_attempt"
-      break
+      TUNNEL_HOST="${TUNNEL_URL#https://}"
+      DNS_READY=""
+      for i in $(seq 1 90); do
+        if python3 - "$TUNNEL_HOST" <<'PYDNS'
+import socket, sys
+try:
+    socket.getaddrinfo(sys.argv[1], 443, type=socket.SOCK_STREAM)
+except OSError:
+    raise SystemExit(1)
+PYDNS
+        then
+          DNS_READY=yes
+          echo "PUBLIC_TUNNEL_DNS=RESOLVED attempt=$i/90 tunnel_attempt=${tunnel_attempt}"
+          break
+        fi
+        if [ "$i" = "1" ] || [ $((i % 15)) -eq 0 ]; then
+          echo "PUBLIC_TUNNEL_DNS_WAIT attempt=$i/90 tunnel_attempt=${tunnel_attempt}"
+        fi
+        sleep 2
+      done
+      if [ -n "$DNS_READY" ]; then break; fi
+      echo "PUBLIC_TUNNEL_DNS_FAILED tunnel_attempt=${tunnel_attempt}; requesting a fresh Quick Tunnel"
     fi
-    echo "QUICK_TUNNEL_ATTEMPT_FAILED=${tunnel_attempt}"
-    tail -n 60 "$TUNNEL_LOG" || true
     kill -TERM "$TUNNEL_PID" 2>/dev/null || true
     wait "$TUNNEL_PID" 2>/dev/null || true
     TUNNEL_PID=""
+    TUNNEL_URL=""
     if [ "$tunnel_attempt" -lt 4 ]; then
       case "$tunnel_attempt" in
-        1) BACKOFF_SECONDS=30 ;;
-        2) BACKOFF_SECONDS=60 ;;
-        3) BACKOFF_SECONDS=120 ;;
+        1) BACKOFF_SECONDS=10 ;;
+        2) BACKOFF_SECONDS=20 ;;
+        3) BACKOFF_SECONDS=30 ;;
       esac
       echo "CLOUDFLARE_QUICK_TUNNEL_RETRY_WAIT_SECONDS=$BACKOFF_SECONDS"
       sleep "$BACKOFF_SECONDS"
     fi
   done
-  if [ -z "$TUNNEL_URL" ]; then
-    echo "CLOUDFLARE_QUICK_TUNNEL_RATE_LIMIT_EXHAUSTED_AFTER_4_ATTEMPTS"
+  if [ -z "$TUNNEL_URL" ] || [ -z "${DNS_READY:-}" ]; then
+    echo "CLOUDFLARE_QUICK_TUNNEL_DNS_UNAVAILABLE_AFTER_4_ATTEMPTS"
     for log in /tmp/cloudflared-attempt-*.log; do
       echo "CLOUDFLARED_LOG=$log"
       tail -n 60 "$log" || true
@@ -586,30 +613,34 @@ if [ -z "$TUNNEL_URL" ]; then
   exit 1
 fi
 
-# Quick Tunnel may print its hostname before public DNS has propagated.
-# Wait for DNS first so transient NXDOMAIN is distinguished from tunnel failure.
-TUNNEL_HOST="${TUNNEL_URL#https://}"
-DNS_READY=""
-for i in $(seq 1 30); do
-  if python3 - "$TUNNEL_HOST" <<'PYDNS'
+# Named tunnels also need a DNS readiness check, but do not rotate their
+# hostname or credentials automatically.
+if [ -n "$CLOUDFLARE_TUNNEL_TOKEN" ]; then
+  TUNNEL_HOST="${TUNNEL_URL#https://}"
+  DNS_READY=""
+  for i in $(seq 1 90); do
+    if python3 - "$TUNNEL_HOST" <<'PYDNS'
 import socket, sys
 try:
     socket.getaddrinfo(sys.argv[1], 443, type=socket.SOCK_STREAM)
 except OSError:
     raise SystemExit(1)
 PYDNS
-  then
-    DNS_READY=yes
-    echo "PUBLIC_TUNNEL_DNS=RESOLVED attempt=$i/30"
-    break
+    then
+      DNS_READY=yes
+      echo "PUBLIC_TUNNEL_DNS=RESOLVED attempt=$i/90"
+      break
+    fi
+    if [ "$i" = "1" ] || [ $((i % 15)) -eq 0 ]; then
+      echo "PUBLIC_TUNNEL_DNS_WAIT attempt=$i/90"
+    fi
+    sleep 2
+  done
+  if [ -z "$DNS_READY" ]; then
+    echo "PUBLIC_TUNNEL_DNS_FAILED_NAMED_TUNNEL"
+    tail -n 100 /tmp/cloudflared.log
+    exit 1
   fi
-  echo "PUBLIC_TUNNEL_DNS_WAIT attempt=$i/30"
-  sleep 2
-done
-if [ -z "$DNS_READY" ]; then
-  echo "PUBLIC_TUNNEL_DNS_FAILED"
-  tail -n 100 /tmp/cloudflared.log
-  exit 1
 fi
 
 PUBLIC_OK=""
