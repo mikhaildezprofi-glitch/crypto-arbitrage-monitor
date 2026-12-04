@@ -440,21 +440,10 @@ elif [ "$TARGET" = "browser_tabs_only" ]; then
   BRIDGE_PID=""
 elif [ "$TARGET" = "auth_only" ]; then
   echo "THREE_TAB_URL_ONLY_AUTH_CHECK=YES"
-  if [ "${COLLECTION_EVENT_NAME:-}" = "schedule" ]; then
-    SBERKASSA_AUTH_ONLY=1 SBERKASSA_AUTH_TIMEOUT_SECONDS=120 SBERKASSA_AUTH_STATUS_FILE=/tmp/sberkassa-auth-status \
-      python3 scripts/sberkassa_chromium_probe.py >/tmp/sberkassa-auth-only.log 2>&1 &
-    SBERKASSA_AUTH_PID=$!
-    SHARED_AUTH_TIMEOUT_SECONDS=120 SHARED_AUTH_STATUS_FILE=/tmp/shared-browser-auth-status SBERKASSA_AUTH_STATUS_FILE=/tmp/sberkassa-auth-status \
-      python3 scripts/shared_browser_auth_probe.py >/tmp/shared-browser-auth.log 2>&1 &
-    echo "SCHEDULED_SESSION_CHECK=NONINTERACTIVE_120_SECONDS"
-  else
-    SBERKASSA_AUTH_ONLY=1 SBERKASSA_AUTH_TIMEOUT_SECONDS=120 SBERKASSA_AUTH_STATUS_FILE=/tmp/sberkassa-auth-status \
-      python3 scripts/sberkassa_chromium_probe.py >/tmp/sberkassa-auth-only.log 2>&1 &
-    SBERKASSA_AUTH_PID=$!
-    SHARED_AUTH_TIMEOUT_SECONDS=120 SHARED_AUTH_STATUS_FILE=/tmp/shared-browser-auth-status SBERKASSA_AUTH_STATUS_FILE=/tmp/sberkassa-auth-status \
-      python3 scripts/shared_browser_auth_probe.py >/tmp/shared-browser-auth.log 2>&1 &
-  fi
-  BRIDGE_PID=$!
+  # Start both auth observers only after the public tunnel has passed HTTP and
+  # WebSocket health checks. Tunnel startup must not consume the user's E-ID window.
+  AUTH_PROBES_PENDING=1
+  BRIDGE_PID=""
 elif [ "$TARGET" = "discovery_only" ]; then
   python3 scripts/protected_pages_discovery.py >/tmp/discovery-browser.log 2>&1 &
 elif [ "$TARGET" = "money_storage" ] && [ "$INSPECT_CURRENCY_FORM" = "true" ]; then
@@ -590,16 +579,47 @@ if [ -z "$TUNNEL_URL" ]; then
   exit 1
 fi
 
+# Quick Tunnel may print its hostname before public DNS has propagated.
+# Wait for DNS first so transient NXDOMAIN is distinguished from tunnel failure.
+TUNNEL_HOST="${TUNNEL_URL#https://}"
+DNS_READY=""
+for i in $(seq 1 30); do
+  if python3 - "$TUNNEL_HOST" <<'PYDNS'
+import socket, sys
+try:
+    socket.getaddrinfo(sys.argv[1], 443, type=socket.SOCK_STREAM)
+except OSError:
+    raise SystemExit(1)
+PYDNS
+  then
+    DNS_READY=yes
+    echo "PUBLIC_TUNNEL_DNS=RESOLVED attempt=$i/30"
+    break
+  fi
+  echo "PUBLIC_TUNNEL_DNS_WAIT attempt=$i/30"
+  sleep 2
+done
+if [ -z "$DNS_READY" ]; then
+  echo "PUBLIC_TUNNEL_DNS_FAILED"
+  tail -n 100 /tmp/cloudflared.log
+  exit 1
+fi
+
 PUBLIC_OK=""
 for i in $(seq 1 90); do
-  CODE="$(curl -sS --connect-timeout 8 --max-time 15 -o /dev/null -w '%{http_code}' "$TUNNEL_URL/$ACCESS_TOKEN/token-vnc.html" || true)"
+  : > /tmp/eid-tunnel-curl-error
+  CODE="$(curl -sS --connect-timeout 8 --max-time 15 -o /dev/null -w '%{http_code}' "$TUNNEL_URL/$ACCESS_TOKEN/token-vnc.html" 2>/tmp/eid-tunnel-curl-error || true)"
   if [ "$CODE" = "200" ]; then PUBLIC_OK=yes; break; fi
   if ! kill -0 "$TUNNEL_PID" 2>/dev/null; then
     echo "CLOUDFLARED_EXITED_DURING_HEALTHCHECK"
     tail -n 100 /tmp/cloudflared.log
     exit 1
   fi
-  echo "PUBLIC_TUNNEL_WAIT http=$CODE attempt=$i/90"
+  if grep -qiE 'connection refused|could not connect' /tmp/eid-tunnel-curl-error; then
+    echo "PUBLIC_TUNNEL_WAIT http=$CODE reason=EDGE_OR_CONNECTOR_NOT_READY attempt=$i/90"
+  else
+    echo "PUBLIC_TUNNEL_WAIT http=$CODE reason=HTTP_NOT_READY attempt=$i/90"
+  fi
   sleep 2
 done
 if [ -z "$PUBLIC_OK" ]; then
@@ -620,7 +640,7 @@ for i in $(seq 1 10); do
     -H "Upgrade: websocket" \
     -H "Sec-WebSocket-Version: 13" \
     -H "Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==" \
-    "$TUNNEL_URL/$ACCESS_TOKEN/websockify" || true
+    "$TUNNEL_URL/$ACCESS_TOKEN/websockify" 2>/tmp/eid-ws-curl-error || true
   if grep -qE '^HTTP/[0-9.]+ 101' /tmp/eid-ws-headers; then
     WS_OK=yes
     break
@@ -636,6 +656,17 @@ if [ -z "$WS_OK" ]; then
   exit 1
 fi
 echo "PUBLIC_WEBSOCKET_HEALTHCHECK=HTTP_101"
+
+if [ "$TARGET" = "auth_only" ] && [ "${AUTH_PROBES_PENDING:-0}" = "1" ]; then
+  echo "AUTH_PROBES_STARTED_AFTER_TUNNEL_READY=YES"
+  echo "MANUAL_AUTH_WINDOW_SECONDS=600"
+  SBERKASSA_AUTH_ONLY=1 SBERKASSA_AUTH_TIMEOUT_SECONDS=600 SBERKASSA_AUTH_STATUS_FILE=/tmp/sberkassa-auth-status \
+    python3 scripts/sberkassa_chromium_probe.py >/tmp/sberkassa-auth-only.log 2>&1 &
+  SBERKASSA_AUTH_PID=$!
+  SHARED_AUTH_TIMEOUT_SECONDS=600 SHARED_AUTH_STATUS_FILE=/tmp/shared-browser-auth-status SBERKASSA_AUTH_STATUS_FILE=/tmp/sberkassa-auth-status \
+    python3 scripts/shared_browser_auth_probe.py >/tmp/shared-browser-auth.log 2>&1 &
+  BRIDGE_PID=$!
+fi
 
 echo "REMOTE_BROWSER_URL=$TUNNEL_URL/$ACCESS_TOKEN/token-vnc.html"
 echo "REMOTE_BROWSER_AUTH=automatic via temporary per-run access token"
