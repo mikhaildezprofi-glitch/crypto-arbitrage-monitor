@@ -77,6 +77,16 @@ class SberkassaProbeSyntaxTests(unittest.TestCase):
         self.assertNotIn('"https://storage.money/deals#tab-3"', verification)
         self.assertIn("CHROMIUM_PROFILE_RESTORED", shell)
 
+    def test_quick_tunnel_retries_when_public_dns_never_propagates(self):
+        root = Path(__file__).resolve().parents[1]
+        shell = (root / "scripts" / "keep_browser_and_tunnel_alive.sh").read_text(encoding="utf-8")
+        self.assertIn("for tunnel_attempt in 1 2 3 4; do", shell)
+        self.assertIn("PUBLIC_TUNNEL_DNS_FAILED tunnel_attempt=", shell)
+        self.assertIn("requesting a fresh Quick Tunnel", shell)
+        self.assertIn("CLOUDFLARE_QUICK_TUNNEL_DNS_UNAVAILABLE_AFTER_4_ATTEMPTS", shell)
+        self.assertIn("seq 1 90", shell)
+        self.assertIn("CLOUDFLARE_TUNNEL_TOKEN", shell)
+
     def test_money_storage_auth_uses_sberkassa_style_url_only_probe(self):
         root = Path(__file__).resolve().parents[1]
         auth = (root / "scripts" / "money_storage_auth_only.py").read_text(encoding="utf-8")
