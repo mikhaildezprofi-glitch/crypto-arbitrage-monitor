@@ -772,7 +772,7 @@ for i in $(seq 1 900); do
           sleep 2
         done
         MONEY_STORAGE_AUTH_STATUS="$(cat /tmp/money-storage-auth-status 2>/dev/null || echo WAITING_FOR_AUTH)"
-        if [ "$MONEY_STORAGE_AUTH_STATUS" != "MONEY_STORAGE_AUTHENTICATED" ] && [ "$MONEY_STORAGE_AUTH_STATUS" != "MONEY_STORAGE_RESTORED_PROFILE_ROUTE_STABLE" ]; then
+        if [ "$MONEY_STORAGE_AUTH_STATUS" != "MONEY_STORAGE_AUTHENTICATED" ] && [ "$MONEY_STORAGE_AUTH_STATUS" != "MONEY_STORAGE_RESTORED_PROFILE_HTTP_CONFIRMED" ]; then
           cat /tmp/money-storage-auth-only.log || true
           echo "MONEY_STORAGE_AUTH_CONFIRMATION_MISSING; profile save blocked"
           exit 1
