@@ -20,6 +20,7 @@ STATUS_FILE = Path(os.environ.get("SHARED_AUTH_STATUS_FILE", "/tmp/shared-browse
 TARGETS_FILE = Path(os.environ.get("SHARED_AUTH_TARGETS_FILE", "/tmp/shared-browser-targets.json"))
 DEADLINE_SECONDS = int(os.environ.get("SHARED_AUTH_TIMEOUT_SECONDS", "600"))
 SBERKASSA_AUTH_STATUS_FILE = Path(os.environ.get("SBERKASSA_AUTH_STATUS_FILE", "/tmp/sberkassa-auth-status"))
+MONEY_STORAGE_AUTH_STATUS_FILE = Path(os.environ.get("MONEY_STORAGE_AUTH_STATUS_FILE", "/tmp/money-storage-auth-status"))
 
 EXPECTED = {
     ("sberkassa.site", "/exchange"): ("sberkassa_exchange", "https://sberkassa.site/exchange"),
@@ -165,7 +166,41 @@ def sberkassa_diagnostic(state: dict) -> str:
     return "url=%s auth_probe=%s" % (parsed.netloc + parsed.path, state.get("auth_status") or "PENDING")
 
 
+
+def money_storage_route_state(item: dict) -> dict:
+    try:
+        auth_status = MONEY_STORAGE_AUTH_STATUS_FILE.read_text(encoding="utf-8").strip()
+    except OSError:
+        auth_status = ""
+    return {"url": str(item.get("url", "")), "auth_status": auth_status}
+
+
+def classify_money_storage_route(key: tuple[str, str], state: dict) -> str:
+    parsed = urlparse(str(state.get("url", "")))
+    host = (parsed.hostname or "").lower()
+    path = parsed.path.rstrip("/") or "/"
+    if host == "e-id.cards" or host.endswith(".e-id.cards"):
+        return "EID_HANDOFF_IN_PROGRESS"
+    if host != key[0]:
+        if host == "storage.money" and path in ("/", "/home", "/index.php", "/account"):
+            return "POST_AUTH_REDIRECT_HOME"
+        if host == "storage.money" and any(part in path.lower() for part in ("login", "auth", "oauth", "signin")):
+            return "LOGIN_REQUIRED"
+        return "AUTH_HANDOFF_IN_PROGRESS"
+    if path != key[1]:
+        if any(part in path.lower() for part in ("login", "auth", "oauth", "signin")):
+            return "LOGIN_REQUIRED"
+        if path in ("/", "/home", "/index.php", "/account"):
+            return "POST_AUTH_REDIRECT_HOME"
+        return "AUTH_HANDOFF_IN_PROGRESS"
+    if state.get("auth_status") in {"MONEY_STORAGE_AUTHENTICATED", "MONEY_STORAGE_RESTORED_PROFILE_ROUTE_STABLE"}:
+        return "AUTHENTICATED"
+    return "AUTHENTICATION_UNCONFIRMED"
+
+
 def classify(key: tuple[str, str], state: dict) -> str:
+    if key[0] == "storage.money":
+        return classify_money_storage_route(key, state)
     parsed = urlparse(str(state.get("url", "")))
     host = (parsed.hostname or "").lower()
     path = parsed.path.rstrip("/") or "/"
@@ -287,17 +322,23 @@ def main() -> int:
                             state = sberkassa_route_state(item)
                             state_class = classify_sberkassa_route(key, state)
                             details[name] = sberkassa_diagnostic(state)
+                        elif key[0] == "storage.money":
+                            state = money_storage_route_state(item)
+                            state_class = classify_money_storage_route(key, state)
+                            parsed_url = urlparse(str(state.get("url", "")))
+                            details[name] = "url=%s auth_probe=%s" % (
+                                parsed_url.netloc + parsed_url.path,
+                                state.get("auth_status") or "PENDING",
+                            )
                         else:
                             state = evaluate(item["webSocketDebuggerUrl"])
                             state_class = classify(key, state)
                             details[name] = diagnostic(key, state)
                         if state_class == "POST_AUTH_REDIRECT_HOME" and name == "money_storage":
-                            # The dedicated Money Storage bridge owns its E-ID
-                            # callback and return navigation. Avoid racing it with
-                            # a second Page.navigate from this observer.
-                            states[name] = "POST_AUTH_REDIRECT_HOME_WAITING_FOR_BRIDGE"
+                            # The URL-only auth probe owns the E-ID callback and return navigation.
+                            states[name] = "POST_AUTH_REDIRECT_HOME_WAITING_FOR_AUTH_PROBE"
                             print(
-                                "SHARED_AUTH_POST_EID_NAVIGATION_DEFERRED tab=money_storage owner=money_storage_bridge",
+                                "SHARED_AUTH_POST_EID_NAVIGATION_DEFERRED tab=money_storage owner=money_storage_auth_probe",
                                 flush=True,
                             )
                         elif state_class == "POST_AUTH_REDIRECT_HOME":
