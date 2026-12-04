@@ -21,7 +21,7 @@ STATUS_FILE = Path(os.environ.get("SBERKASSA_AUTH_STATUS_FILE", "/tmp/sberkassa-
 TARGET_URL = "https://sberkassa.site/deals#tab-3"
 API_HOST = "sberkassa.site"
 API_PATH = "/public_deals/fetch"
-AUTH_TIMEOUT_SECONDS = int(os.environ.get("AUTH_TIMEOUT_SECONDS", "900"))
+AUTH_TIMEOUT_SECONDS = int(os.environ.get("SBERKASSA_AUTH_TIMEOUT_SECONDS", "600"))
 MAX_RESPONSE_BYTES = 5_000_000
 
 
@@ -44,6 +44,15 @@ def page_targets() -> list[dict]:
             urlparse(str(item.get("url", ""))).hostname == "e-id.cards"
             or (urlparse(str(item.get("url", ""))).hostname or "").endswith(".e-id.cards")
         ) else 1,
+    )
+
+
+def is_sberkassa_protected_route(url: str) -> bool:
+    parsed = urlparse(url)
+    return (
+        parsed.scheme in ("https", "http")
+        and parsed.hostname == API_HOST
+        and parsed.path.rstrip("/") == "/deals"
     )
 
 
@@ -206,7 +215,7 @@ def main() -> int:
                     observer.command("Page.enable")
                     observer.command("Network.enable", {"maxTotalBufferSize": 10_000_000, "maxResourceBufferSize": MAX_RESPONSE_BYTES})
                     host = (urlparse(observer.current_url).hostname or "").lower()
-                    if host == API_HOST:
+                    if is_sberkassa_protected_route(observer.current_url):
                         observer.command("Page.navigate", {"url": TARGET_URL})
                         last_navigation = time.monotonic()
                     print("SBERKASSA_AUTH_TAB_ATTACHED=YES", flush=True)
