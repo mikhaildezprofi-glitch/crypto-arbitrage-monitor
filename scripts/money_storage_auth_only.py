@@ -149,6 +149,7 @@ def main() -> int:
     eid_seen = False
     callback_navigation_started = False
     stable_since = None
+    rejected_status_logged = None
     try:
         while time.monotonic() < deadline:
             try:
@@ -196,9 +197,17 @@ def main() -> int:
                     if response_status in (401, 403):
                         rejected = f"MONEY_STORAGE_SESSION_REJECTED_HTTP_{response_status}"
                         STATUS_FILE.write_text(rejected, encoding="utf-8")
-                        print(f"{rejected}=YES", flush=True)
-                        print("MONEY_STORAGE_PROFILE_SAVE_ELIGIBLE=NO", flush=True)
-                        return 1
+                        stable_since = None
+                        # A restored session can expire between runners. Keep
+                        # the browser and tunnel alive for the full manual
+                        # re-authentication window instead of aborting before
+                        # the user can complete the ordinary E-ID flow.
+                        if rejected_status_logged != response_status:
+                            print(f"{rejected}=YES", flush=True)
+                            print("MONEY_STORAGE_REAUTH_REQUIRED=MANUAL_ACTION_IN_BROWSER", flush=True)
+                            print("MONEY_STORAGE_PROFILE_SAVE_ELIGIBLE=NO_UNTIL_HTTP_2XX", flush=True)
+                            rejected_status_logged = response_status
+                        continue
 
                     # URL presence alone is not proof of authentication. Require
                     # a successful main-document response from the protected
