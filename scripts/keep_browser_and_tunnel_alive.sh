@@ -448,10 +448,10 @@ elif [ "$TARGET" = "auth_only" ]; then
       python3 scripts/shared_browser_auth_probe.py >/tmp/shared-browser-auth.log 2>&1 &
     echo "SCHEDULED_SESSION_CHECK=NONINTERACTIVE_120_SECONDS"
   else
-    SBERKASSA_AUTH_ONLY=1 SBERKASSA_AUTH_TIMEOUT_SECONDS=1800 SBERKASSA_AUTH_STATUS_FILE=/tmp/sberkassa-auth-status \
+    SBERKASSA_AUTH_ONLY=1 SBERKASSA_AUTH_TIMEOUT_SECONDS=120 SBERKASSA_AUTH_STATUS_FILE=/tmp/sberkassa-auth-status \
       python3 scripts/sberkassa_chromium_probe.py >/tmp/sberkassa-auth-only.log 2>&1 &
     SBERKASSA_AUTH_PID=$!
-    SHARED_AUTH_TIMEOUT_SECONDS=1800 SHARED_AUTH_STATUS_FILE=/tmp/shared-browser-auth-status SBERKASSA_AUTH_STATUS_FILE=/tmp/sberkassa-auth-status \
+    SHARED_AUTH_TIMEOUT_SECONDS=120 SHARED_AUTH_STATUS_FILE=/tmp/shared-browser-auth-status SBERKASSA_AUTH_STATUS_FILE=/tmp/sberkassa-auth-status \
       python3 scripts/shared_browser_auth_probe.py >/tmp/shared-browser-auth.log 2>&1 &
   fi
   BRIDGE_PID=$!
