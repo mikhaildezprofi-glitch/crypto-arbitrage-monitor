@@ -110,6 +110,8 @@ class NavigationObserver:
             frame = params.get("frame", {})
             if not frame.get("parentId") and frame.get("url"):
                 self.current_url = str(frame["url"])
+                if not is_money_storage_protected_route(self.current_url):
+                    self.document_status = None
                 parsed = urlparse(self.current_url)
                 print(
                     "MONEY_STORAGE_TOP_LEVEL_NAVIGATION="
@@ -118,6 +120,8 @@ class NavigationObserver:
                 )
         elif method == "Page.navigatedWithinDocument" and params.get("url"):
             self.current_url = str(params["url"])
+            if not is_money_storage_protected_route(self.current_url):
+                self.document_status = None
 
     def pump(self, timeout: float = 1) -> None:
         self.ws.settimeout(timeout)
