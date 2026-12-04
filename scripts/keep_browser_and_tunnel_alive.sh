@@ -724,6 +724,27 @@ for i in $(seq 1 900); do
         exit 1
       fi
       if [ "$AUTH_STATUS" = "ALL_THREE_TABS_AUTHENTICATED" ] && [ "${AUTH_COLLECTIONS_STARTED:-0}" != "1" ]; then
+        # The shared observer is not the authoritative Money Storage auth check.
+        # Require the dedicated CDP bridge to confirm the protected /deals document
+        # before any authenticated-tab markers can unlock profile encryption.
+        for auth_wait in $(seq 1 15); do
+          MONEY_STORAGE_AUTH_STATUS="$(cat /tmp/money-storage-auth-status 2>/dev/null || echo WAITING_FOR_AUTH)"
+          [ "$MONEY_STORAGE_AUTH_STATUS" = "MONEY_STORAGE_AUTHENTICATED" ] && break
+          if ! kill -0 "$MONEY_STORAGE_AUTH_PID" 2>/dev/null; then
+            cat /tmp/money-storage-auth-only.log || true
+            echo "MONEY_STORAGE_AUTH_PROBE_EXITED_BEFORE_SUCCESS"
+            exit 1
+          fi
+          sleep 2
+        done
+        MONEY_STORAGE_AUTH_STATUS="$(cat /tmp/money-storage-auth-status 2>/dev/null || echo WAITING_FOR_AUTH)"
+        if [ "$MONEY_STORAGE_AUTH_STATUS" != "MONEY_STORAGE_AUTHENTICATED" ]; then
+          cat /tmp/money-storage-auth-only.log || true
+          echo "MONEY_STORAGE_AUTH_CONFIRMATION_MISSING; profile save blocked"
+          exit 1
+        fi
+        cat /tmp/money-storage-auth-only.log
+
         cat /tmp/shared-browser-auth.log
         EXPECTED_MARKERS="$(printf '%s\n' money_storage sberkassa_deals sberkassa_exchange)"
         ACTUAL_MARKERS="$(LC_ALL=C sort -u session-authenticated.txt)"
