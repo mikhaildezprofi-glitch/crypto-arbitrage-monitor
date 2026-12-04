@@ -713,14 +713,14 @@ for i in $(seq 1 900); do
       AUTH_STATUS="$(cat /tmp/shared-browser-auth-status 2>/dev/null || echo WAITING_FOR_AUTH)"
       SBERKASSA_AUTH_STATUS="$(cat /tmp/sberkassa-auth-status 2>/dev/null || echo WAITING_FOR_AUTH)"
       if ! kill -0 "$SBERKASSA_AUTH_PID" 2>/dev/null && [ "$SBERKASSA_AUTH_STATUS" != "SBERKASSA_AUTHENTICATED" ] && [ "$SBERKASSA_AUTH_STATUS" != "SBERKASSA_RESTORED_PROFILE_ROUTE_STABLE" ]; then
-        MONEY_STORAGE_AUTH_STATUS="$(cat /tmp/money-storage-auth-status 2>/dev/null || echo WAITING_FOR_AUTH)"
-        if ! kill -0 "$MONEY_STORAGE_AUTH_PID" 2>/dev/null && [ "$MONEY_STORAGE_AUTH_STATUS" != "MONEY_STORAGE_AUTHENTICATED" ]; then
-          cat /tmp/money-storage-auth-only.log || true
-          echo "MONEY_STORAGE_AUTH_PROBE_EXITED_BEFORE_SUCCESS"
-          exit 1
-        fi
         cat /tmp/sberkassa-auth-only.log || true
         echo "SBERKASSA_URL_ONLY_AUTH_PROBE_EXITED_BEFORE_SUCCESS"
+        exit 1
+      fi
+      MONEY_STORAGE_AUTH_STATUS="$(cat /tmp/money-storage-auth-status 2>/dev/null || echo WAITING_FOR_AUTH)"
+      if ! kill -0 "$MONEY_STORAGE_AUTH_PID" 2>/dev/null && [ "$MONEY_STORAGE_AUTH_STATUS" != "MONEY_STORAGE_AUTHENTICATED" ]; then
+        cat /tmp/money-storage-auth-only.log || true
+        echo "MONEY_STORAGE_AUTH_PROBE_EXITED_BEFORE_SUCCESS"
         exit 1
       fi
       if [ "$AUTH_STATUS" = "ALL_THREE_TABS_AUTHENTICATED" ] && [ "${AUTH_COLLECTIONS_STARTED:-0}" != "1" ]; then
