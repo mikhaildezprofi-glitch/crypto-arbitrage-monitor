@@ -482,6 +482,10 @@ cleanup_all() {
       wait "$BRIDGE_PID" 2>/dev/null || true
     fi
   fi
+  if [ "$TARGET" = "auth_only" ] && [ -n "${MONEY_STORAGE_AUTH_PID:-}" ] && kill -0 "$MONEY_STORAGE_AUTH_PID" 2>/dev/null; then
+    kill -TERM "$MONEY_STORAGE_AUTH_PID" 2>/dev/null || true
+    wait "$MONEY_STORAGE_AUTH_PID" 2>/dev/null || true
+  fi
   if [ "$TARGET" = "auth_only" ] && [ -n "${SBERKASSA_AUTH_PID:-}" ] && kill -0 "$SBERKASSA_AUTH_PID" 2>/dev/null; then
     kill -TERM "$SBERKASSA_AUTH_PID" 2>/dev/null || true
     wait "$SBERKASSA_AUTH_PID" 2>/dev/null || true
@@ -660,6 +664,9 @@ echo "PUBLIC_WEBSOCKET_HEALTHCHECK=HTTP_101"
 if [ "$TARGET" = "auth_only" ] && [ "${AUTH_PROBES_PENDING:-0}" = "1" ]; then
   echo "AUTH_PROBES_STARTED_AFTER_TUNNEL_READY=YES"
   echo "MANUAL_AUTH_WINDOW_SECONDS=600"
+  MONEY_STORAGE_AUTH_ONLY=1 MONEY_STORAGE_STATUS_FILE=/tmp/money-storage-auth-status python3 scripts/money_storage_chromium_bridge.py >/tmp/money-storage-auth-only.log 2>&1 &
+  MONEY_STORAGE_AUTH_PID=$!
+  echo "MONEY_STORAGE_AUTH_HANDOFF_STARTED=YES"
   SBERKASSA_AUTH_ONLY=1 SBERKASSA_AUTH_TIMEOUT_SECONDS=600 SBERKASSA_AUTH_STATUS_FILE=/tmp/sberkassa-auth-status \
     python3 scripts/sberkassa_chromium_probe.py >/tmp/sberkassa-auth-only.log 2>&1 &
   SBERKASSA_AUTH_PID=$!
@@ -706,6 +713,12 @@ for i in $(seq 1 900); do
       AUTH_STATUS="$(cat /tmp/shared-browser-auth-status 2>/dev/null || echo WAITING_FOR_AUTH)"
       SBERKASSA_AUTH_STATUS="$(cat /tmp/sberkassa-auth-status 2>/dev/null || echo WAITING_FOR_AUTH)"
       if ! kill -0 "$SBERKASSA_AUTH_PID" 2>/dev/null && [ "$SBERKASSA_AUTH_STATUS" != "SBERKASSA_AUTHENTICATED" ] && [ "$SBERKASSA_AUTH_STATUS" != "SBERKASSA_RESTORED_PROFILE_ROUTE_STABLE" ]; then
+        MONEY_STORAGE_AUTH_STATUS="$(cat /tmp/money-storage-auth-status 2>/dev/null || echo WAITING_FOR_AUTH)"
+        if ! kill -0 "$MONEY_STORAGE_AUTH_PID" 2>/dev/null && [ "$MONEY_STORAGE_AUTH_STATUS" != "MONEY_STORAGE_AUTHENTICATED" ]; then
+          cat /tmp/money-storage-auth-only.log || true
+          echo "MONEY_STORAGE_AUTH_PROBE_EXITED_BEFORE_SUCCESS"
+          exit 1
+        fi
         cat /tmp/sberkassa-auth-only.log || true
         echo "SBERKASSA_URL_ONLY_AUTH_PROBE_EXITED_BEFORE_SUCCESS"
         exit 1
