@@ -1,8 +1,9 @@
 """Money Storage authentication-only browser probe.
 
 The user completes E-ID manually in the visible Chromium window. This probe
-observes only top-level navigation URLs over CDP. It does not inspect page
-content, page structure, API traffic, or browser persistence APIs.
+observes top-level navigation URLs and main-document HTTP response status over
+CDP. It does not inspect page content, page structure, API payloads, or browser
+persistence APIs.
 A successful E-ID return is the only first-run signal that promotes the profile
 for encrypted persistence.
 """
@@ -64,6 +65,7 @@ class NavigationObserver:
             suppress_origin=True, enable_multithread=True,
         )
         self.current_url = str(target.get("url", ""))
+        self.document_status: int | None = None
         self.next_id = 0
 
     def close(self) -> None:
@@ -95,7 +97,16 @@ class NavigationObserver:
     def event(self, message: dict) -> None:
         method = message.get("method")
         params = message.get("params", {})
-        if method == "Page.frameNavigated":
+        if method == "Network.responseReceived":
+            response = params.get("response", {})
+            response_url = str(response.get("url", ""))
+            if params.get("type") == "Document" and is_money_storage_protected_route(response_url):
+                self.document_status = int(response.get("status", 0))
+                print(
+                    f"MONEY_STORAGE_DOCUMENT_HTTP_STATUS={self.document_status}",
+                    flush=True,
+                )
+        elif method == "Page.frameNavigated":
             frame = params.get("frame", {})
             if not frame.get("parentId") and frame.get("url"):
                 self.current_url = str(frame["url"])
@@ -148,10 +159,16 @@ def main() -> int:
                         continue
                     observer = NavigationObserver(targets[0])
                     observer.command("Page.enable")
-                    # Start at the protected route only when Chromium has not
-                    # already followed its redirect to the E-ID provider.
+                    observer.command("Network.enable")
+                    # A restored tab may already display /deals from session
+                    # restore. Force a fresh main-document request so success
+                    # is based on the server's current response, not the URL.
                     current_host = (urlparse(observer.current_url).hostname or "").lower()
-                    if current_host == "storage.money":
+                    if RESTORED_PROFILE and is_money_storage_protected_route(observer.current_url):
+                        observer.document_status = None
+                        observer.command("Page.reload", {"ignoreCache": True})
+                    elif current_host == "storage.money":
+                        observer.document_status = None
                         observer.command("Page.navigate", {"url": TARGET_URL})
                     print("MONEY_STORAGE_AUTH_TAB_ATTACHED=YES", flush=True)
                     continue
@@ -169,41 +186,49 @@ def main() -> int:
                 if eid_seen and host == "storage.money" and not is_money_storage_protected_route(observer.current_url):
                     if not callback_navigation_started:
                         callback_navigation_started = True
+                        observer.document_status = None
                         observer.command("Page.navigate", {"url": TARGET_URL})
                         print("MONEY_STORAGE_POST_EID_RETURN_TO_DEALS=STARTED", flush=True)
                     continue
 
-                if eid_seen and is_money_storage_protected_route(observer.current_url):
-                    STATUS_FILE.write_text("MONEY_STORAGE_AUTHENTICATED", encoding="utf-8")
-                    Path("money_storage-profile-ready.txt").write_text(
-                        "MONEY_STORAGE_AUTHENTICATED\n", encoding="utf-8"
-                    )
-                    Path("session-authenticated.txt").write_text(
-                        "money_storage\n", encoding="utf-8"
-                    )
-                    print("MONEY_STORAGE_EID_RETURN_CONFIRMED=YES", flush=True)
-                    print("MONEY_STORAGE_PROFILE_SAVE_ELIGIBLE=YES", flush=True)
-                    return 0
+                if is_money_storage_protected_route(observer.current_url):
+                    response_status = observer.document_status
+                    if response_status in (401, 403):
+                        rejected = f"MONEY_STORAGE_SESSION_REJECTED_HTTP_{response_status}"
+                        STATUS_FILE.write_text(rejected, encoding="utf-8")
+                        print(f"{rejected}=YES", flush=True)
+                        print("MONEY_STORAGE_PROFILE_SAVE_ELIGIBLE=NO", flush=True)
+                        return 1
 
-                # On later runs, the encrypted profile should bypass E-ID.
-                # A stable return to the protected route is the URL-only
-                # reuse check; no page content or storage is inspected.
-                if RESTORED_PROFILE and is_money_storage_protected_route(observer.current_url):
-                    if stable_since is None:
-                        stable_since = time.monotonic()
-                    elif time.monotonic() - stable_since >= RESTORED_STABLE_SECONDS:
-                        STATUS_FILE.write_text(
-                            "MONEY_STORAGE_RESTORED_PROFILE_ROUTE_STABLE", encoding="utf-8"
-                        )
-                        Path("money_storage-profile-ready.txt").write_text(
-                            "MONEY_STORAGE_RESTORED_PROFILE_ROUTE_STABLE\n", encoding="utf-8"
-                        )
-                        Path("session-authenticated.txt").write_text(
-                            "money_storage\n", encoding="utf-8"
-                        )
-                        print("MONEY_STORAGE_RESTORED_PROFILE_REUSED=YES", flush=True)
-                        print("MONEY_STORAGE_PROFILE_SAVE_ELIGIBLE=YES", flush=True)
-                        return 0
+                    # URL presence alone is not proof of authentication. Require
+                    # a successful main-document response from the protected
+                    # route before either first-run promotion or profile reuse.
+                    if response_status in (200, 304):
+                        if stable_since is None:
+                            stable_since = time.monotonic()
+                        elif time.monotonic() - stable_since >= RESTORED_STABLE_SECONDS:
+                            if eid_seen:
+                                status = "MONEY_STORAGE_AUTHENTICATED"
+                                print("MONEY_STORAGE_EID_RETURN_CONFIRMED=YES", flush=True)
+                            elif RESTORED_PROFILE:
+                                status = "MONEY_STORAGE_RESTORED_PROFILE_HTTP_CONFIRMED"
+                                print("MONEY_STORAGE_RESTORED_PROFILE_REUSED=YES", flush=True)
+                            else:
+                                status = ""
+                            if status:
+                                STATUS_FILE.write_text(status, encoding="utf-8")
+                                Path("money_storage-profile-ready.txt").write_text(
+                                    status + "\\n", encoding="utf-8"
+                                )
+                                Path("session-authenticated.txt").write_text(
+                                    "money_storage\\n", encoding="utf-8"
+                                )
+                                print("MONEY_STORAGE_DOCUMENT_ACCESS_CONFIRMED=YES", flush=True)
+                                print("MONEY_STORAGE_DOCUMENT_HTTP_STATUS=" + str(response_status), flush=True)
+                                print("MONEY_STORAGE_PROFILE_SAVE_ELIGIBLE=YES", flush=True)
+                                return 0
+                    else:
+                        stable_since = None
                 else:
                     stable_since = None
             except (OSError, RuntimeError, TimeoutError, websocket.WebSocketException) as exc:
