@@ -228,9 +228,8 @@ if [ "$TARGET" = "all" ] || [ "$TARGET" = "browser_tabs_only" ] || [ "$TARGET" =
   EXTRA_START_URLS=("https://sberkassa.site/deals#tab-3" "https://storage.money/deals#tab-3")
   BRIDGE_SCRIPT="all"
 elif [ "$TARGET" = "sberkassa" ]; then
-  # The E-ID handoff begins on /exchange; after URL-only auth confirmation,
-  # the wrapper navigates this same tab to /deals#tab-3 for natural API capture.
-  CHROMIUM_START_URL="https://sberkassa.site/exchange"
+  # Authenticate and collect directly from the Sberkassa deals tab.
+  CHROMIUM_START_URL="https://sberkassa.site/deals#tab-3"
   BRIDGE_SCRIPT="scripts/sberkassa_chromium_probe.py"
 elif [ "$TARGET" = "sberkassa_exchange" ]; then
   # Separate authenticated /exchange discovery probe. It blocks all
