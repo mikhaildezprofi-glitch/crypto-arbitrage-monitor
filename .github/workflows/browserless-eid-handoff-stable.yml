@@ -279,7 +279,7 @@ jobs:
   # offers response and pass the provider freshness check.
   # This job never opens a public remote desktop or automates CAPTCHA/E-ID/MFA.
   verify-restored-money-storage-session:
-    if: inputs.target == 'money_storage'
+    if: inputs.target == 'auth_only'
     needs: cloud-browser
     runs-on: ubuntu-latest
     timeout-minutes: 12
@@ -294,7 +294,7 @@ jobs:
         uses: actions/cache/restore@v4
         with:
           path: ${{ runner.temp }}/chromium-profile-money_storage.gpg
-          key: ${{ runner.os }}-chromium-profile-money_storage-${{ github.ref_name }}-money_storage-${{ github.run_id }}-${{ github.run_attempt }}
+          key: ${{ runner.os }}-chromium-profile-money_storage-${{ github.ref_name }}-auth_only-${{ github.run_id }}-${{ github.run_attempt }}
 
       - name: Require and decrypt the authenticated profile
         shell: bash
