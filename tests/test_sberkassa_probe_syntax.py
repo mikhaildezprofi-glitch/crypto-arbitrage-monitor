@@ -57,6 +57,15 @@ class SberkassaProbeSyntaxTests(unittest.TestCase):
         self.assertIn('parsed_live.netloc + parsed_live.path', source)
         self.assertNotIn("webSocketDebuggerUrl", source[source.index("if not item:"):source.index("continue", source.index("if not item:")) + len("continue")])
 
+    def test_restored_session_verification_runs_after_auth_only_profile_save(self):
+        root = Path(__file__).resolve().parents[1]
+        workflow = (root / ".github" / "workflows" / "browserless-eid-handoff-stable.yml").read_text(encoding="utf-8")
+        job = workflow.split("  verify-restored-money-storage-session:", 1)[1]
+        self.assertIn("if: inputs.target == 'auth_only'", job)
+        self.assertIn("needs: cloud-browser", job)
+        self.assertIn("-auth_only-${{ github.run_id }}-${{ github.run_attempt }}", job)
+        self.assertNotIn("if: inputs.target == 'money_storage'", job)
+
     def test_profile_save_requires_dedicated_money_storage_auth_probe(self):
         root = Path(__file__).resolve().parents[1]
         source = (root / "scripts" / "keep_browser_and_tunnel_alive.sh").read_text(encoding="utf-8")
