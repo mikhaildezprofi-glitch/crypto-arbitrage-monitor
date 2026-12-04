@@ -280,31 +280,7 @@ class ApiObserver:
     def handle_event(self, message: dict) -> None:
         method = message.get("method")
         params = message.get("params", {})
-        if method == "Fetch.requestPaused":
-            request = params.get("request", {})
-            parsed = urlparse(str(request.get("url", "")))
-            request_method = str(request.get("method", "UNKNOWN")).upper()
-            request_id = str(params.get("requestId", ""))
-            if parsed.hostname == API_HOST and request_method != "GET":
-                self.next_id += 1
-                self.ws.send(json.dumps({
-                    "id": self.next_id,
-                    "method": "Fetch.failRequest",
-                    "params": {"requestId": request_id, "errorReason": "BlockedByClient"},
-                }))
-                self.reporter.log(
-                    "non_get_request_blocked", "OK",
-                    "Заблокирован не-GET запрос к Sberkassa.",
-                    path=parsed.path,
-                )
-            else:
-                self.next_id += 1
-                self.ws.send(json.dumps({
-                    "id": self.next_id,
-                    "method": "Fetch.continueRequest",
-                    "params": {"requestId": request_id},
-                }))
-        elif method == "Network.requestWillBeSent":
+        if method == "Network.requestWillBeSent":
             request = params.get("request", {})
             parsed = urlparse(str(request.get("url", "")))
             if parsed.hostname == API_HOST and parsed.path.endswith(API_PATH_SUFFIX):
@@ -389,11 +365,7 @@ def main() -> int:
     reporter = StepReporter()
     observer = None
     try:
-        reporter.log("authorization_check", "START", "Проверка результата отдельного auth-only скрипта.")
-        status = AUTH_STATUS_FILE.read_text(encoding="utf-8").strip() if AUTH_STATUS_FILE.exists() else ""
-        if status not in {"SBERKASSA_AUTHENTICATED", "SBERKASSA_RESTORED_PROFILE_ROUTE_STABLE"}:
-            raise CollectionError("Авторизация не подтверждена auth-only скриптом: %s." % (status or "status file missing"))
-        reporter.log("authorization_check", "OK", "Авторизация подтверждена; auth-only файл не изменяется.", auth_status=status)
+        reporter.log("authorization_check", "START", "Авторизация будет подтверждена только фактическим естественным ответом API.")
 
         reporter.log("chromium_attach", "START", "Подключение к уже запущенному Chromium через CDP.")
         deadline = time.monotonic() + 30
@@ -414,9 +386,8 @@ def main() -> int:
 
         reporter.log("network_observation_enable", "START", "Включение наблюдения только за сетевыми событиями CDP.")
         observer.command("Network.enable", {"maxTotalBufferSize": 10_000_000, "maxResourceBufferSize": MAX_RESPONSE_BYTES})
-        observer.command("Fetch.enable", {"patterns": [{"urlPattern": "https://sberkassa.site/*", "requestStage": "Request"}]})
         observer.command("Page.enable")
-        reporter.log("network_observation_enable", "OK", "Network и Page CDP domains включены; DOM и browser storage не читаются.")
+        reporter.log("network_observation_enable", "OK", "Включены только Network и Page; запросы не блокируются и не воспроизводятся.")
 
         reporter.log("deals_page_navigation", "START", "Открытие выбранной вкладки «Всем предлагают» для естественного API-запроса.")
         observer.command("Page.navigate", {"url": TARGET_URL})
