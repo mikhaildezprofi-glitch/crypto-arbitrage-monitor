@@ -53,7 +53,7 @@ class FourStepRunnerSyntaxTests(unittest.TestCase):
         root = Path(__file__).resolve().parents[1]
         workflow = (root / ".github" / "workflows" / "browserless-eid-handoff-stable.yml").read_text(encoding="utf-8")
         attempt_key = "${{ github.run_id }}-${{ github.run_attempt }}"
-        self.assertEqual(workflow.count(attempt_key), 3)
+        self.assertEqual(workflow.count(attempt_key), 4)
         self.assertIn("hashFiles('shared-session-authenticated-tabs.txt') != ''", workflow)
         self.assertNotIn("hashFiles('auth-collection-complete.txt') != ''", workflow)
         self.assertIn("ALL_THREE_TABS_AUTHENTICATED", workflow)
