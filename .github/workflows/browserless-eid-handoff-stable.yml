@@ -104,6 +104,7 @@ jobs:
           python3 -m playwright install chromium
 
       - name: Decrypt restored Chromium profile
+        id: decrypt-profile
         shell: bash
         run: |
           set -euo pipefail
@@ -130,6 +131,7 @@ jobs:
       # All long-lived processes stay inside this step. The runner tears down
       # background processes when a step ends, which caused the earlier 1033.
       - name: Keep browser and Cloudflare tunnel alive during E-ID handoff
+        id: browser-handoff
         shell: bash
         timeout-minutes: 35
         env:
@@ -198,24 +200,29 @@ jobs:
 
       - name: Encrypt Chromium profile for private cache
         id: encrypt-profile
-        # Promote either the three-tab auth_only profile or a verified,
-        # Sberkassa-only profile after a complete API collection.
-        if: success() && ((inputs.target == 'auth_only' && hashFiles('shared-session-authenticated-tabs.txt') != '') || (inputs.target == 'sberkassa' && hashFiles('sberkassa-current-offers.json') != ''))
+        # Save Sberkassa immediately after its URL-only auth confirmation,
+        # even when the separate read-only API collection later fails.
+        # The three-tab auth_only flow keeps its stricter marker gate.
+        if: always() && steps.decrypt-profile.outcome == 'success' && steps.browser-handoff.outcome != 'skipped' && ((inputs.target == 'auth_only' && hashFiles('shared-session-authenticated-tabs.txt') != '') || inputs.target == 'sberkassa')
         shell: bash
         run: |
           set -euo pipefail
           if [ "$CHROMIUM_PROFILE_CACHE_NAME" = "sberkassa" ]; then
             AUTH_STATUS="$(cat /tmp/sberkassa-auth-status 2>/dev/null || true)"
-            CAPTURE_STATUS="$(cat /tmp/eid-auth-status 2>/dev/null || true)"
+            PROFILE_READY="$(cat sberkassa-profile-ready.txt 2>/dev/null || true)"
             case "$AUTH_STATUS" in
               SBERKASSA_AUTHENTICATED|SBERKASSA_RESTORED_PROFILE_ROUTE_STABLE) ;;
               *) echo "CHROMIUM_PROFILE_SAVE_BLOCKED: Sberkassa auth not confirmed"; exit 1 ;;
             esac
-            if [ "$CAPTURE_STATUS" != "SBERKASSA_CAPTURE_COMPLETE" ] || [ ! -s sberkassa-current-offers.json ]; then
-              echo "CHROMIUM_PROFILE_SAVE_BLOCKED: verified Sberkassa API capture missing"
+            if [ "$PROFILE_READY" != "$AUTH_STATUS" ]; then
+              echo "CHROMIUM_PROFILE_SAVE_BLOCKED: profile-ready marker does not match auth status"
               exit 1
             fi
-            echo "CHROMIUM_PROFILE_SAVE_GUARD=SBERKASSA_API_CAPTURE_COMPLETE"
+            if [ ! -d /tmp/eid-chromium-profile ] || [ -z "$(find /tmp/eid-chromium-profile -mindepth 1 -print -quit)" ]; then
+              echo "CHROMIUM_PROFILE_SAVE_BLOCKED: Chromium profile directory is empty"
+              exit 1
+            fi
+            echo "CHROMIUM_PROFILE_SAVE_GUARD=SBERKASSA_AUTH_CONFIRMED"
           else
             AUTH_STATUS="$(cat /tmp/shared-browser-auth-status 2>/dev/null || true)"
             if [ "$AUTH_STATUS" != "ALL_THREE_TABS_AUTHENTICATED" ]; then
