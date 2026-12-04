@@ -752,7 +752,7 @@ for i in $(seq 1 900); do
         exit 1
       fi
       MONEY_STORAGE_AUTH_STATUS="$(cat /tmp/money-storage-auth-status 2>/dev/null || echo WAITING_FOR_AUTH)"
-      if ! kill -0 "$MONEY_STORAGE_AUTH_PID" 2>/dev/null && [ "$MONEY_STORAGE_AUTH_STATUS" != "MONEY_STORAGE_AUTHENTICATED" ] && [ "$MONEY_STORAGE_AUTH_STATUS" != "MONEY_STORAGE_RESTORED_PROFILE_ROUTE_STABLE" ]; then
+      if ! kill -0 "$MONEY_STORAGE_AUTH_PID" 2>/dev/null && [ "$MONEY_STORAGE_AUTH_STATUS" != "MONEY_STORAGE_AUTHENTICATED" ] && [ "$MONEY_STORAGE_AUTH_STATUS" != "MONEY_STORAGE_RESTORED_PROFILE_HTTP_CONFIRMED" ]; then
         cat /tmp/money-storage-auth-only.log || true
         echo "MONEY_STORAGE_AUTH_PROBE_EXITED_BEFORE_SUCCESS"
         exit 1
@@ -763,7 +763,7 @@ for i in $(seq 1 900); do
         # heuristic may promote the profile.
         for auth_wait in $(seq 1 15); do
           MONEY_STORAGE_AUTH_STATUS="$(cat /tmp/money-storage-auth-status 2>/dev/null || echo WAITING_FOR_AUTH)"
-          if [ "$MONEY_STORAGE_AUTH_STATUS" = "MONEY_STORAGE_AUTHENTICATED" ] || [ "$MONEY_STORAGE_AUTH_STATUS" = "MONEY_STORAGE_RESTORED_PROFILE_ROUTE_STABLE" ]; then break; fi
+          if [ "$MONEY_STORAGE_AUTH_STATUS" = "MONEY_STORAGE_AUTHENTICATED" ] || [ "$MONEY_STORAGE_AUTH_STATUS" = "MONEY_STORAGE_RESTORED_PROFILE_HTTP_CONFIRMED" ]; then break; fi
           if ! kill -0 "$MONEY_STORAGE_AUTH_PID" 2>/dev/null; then
             cat /tmp/money-storage-auth-only.log || true
             echo "MONEY_STORAGE_AUTH_PROBE_EXITED_BEFORE_SUCCESS"
