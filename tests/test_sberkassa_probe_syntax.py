@@ -1,4 +1,3 @@
-import hashlib
 import unittest
 from pathlib import Path
 
@@ -21,6 +20,7 @@ class SberkassaProbeSyntaxTests(unittest.TestCase):
         compile(wrapper, "sberkassa_auth_and_collect.py", "exec")
         self.assertIn("/tmp/shared-browser-targets.json", wrapper)
         self.assertIn("expected_id", wrapper)
+        self.assertIn('target_map.get(auth_only.TARGET_URL, "")', wrapper)
         self.assertIn("auth_only.page_targets = page_targets_for_exchange_tab", wrapper)
         self.assertIn('TARGET_URL = "https://sberkassa.site/exchange"', auth)
         self.assertIn("is_sberkassa_protected_route", auth)
