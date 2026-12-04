@@ -19,7 +19,7 @@ import websocket
 
 DEBUG_ENDPOINT = "http://127.0.0.1:9222/json/list"
 STATUS_FILE = Path(os.environ.get("MONEY_STORAGE_AUTH_STATUS_FILE", "/tmp/money-storage-auth-status"))
-TARGET_URL = "https://money_storage.site/deals"
+TARGET_URL = "https://storage.money/deals"
 AUTH_TIMEOUT_SECONDS = int(os.environ.get("MONEY_STORAGE_AUTH_TIMEOUT_SECONDS", "600"))
 RESTORED_PROFILE = os.environ.get("CHROMIUM_PROFILE_RESTORED", "0") == "1"
 RESTORED_STABLE_SECONDS = 12
@@ -34,7 +34,7 @@ def page_targets() -> list[dict]:
         if item.get("type") == "page"
         and item.get("webSocketDebuggerUrl")
         and (
-            urlparse(str(item.get("url", ""))).hostname == "money_storage.site"
+            urlparse(str(item.get("url", ""))).hostname == "storage.money"
             or str(urlparse(str(item.get("url", ""))).hostname or "").endswith(".e-id.cards")
             or urlparse(str(item.get("url", ""))).hostname == "e-id.cards"
         )
@@ -113,7 +113,7 @@ def is_money_storage_protected_route(url: str) -> bool:
     parsed = urlparse(url)
     return (
         parsed.scheme in ("https", "http")
-        and parsed.hostname == "money_storage.site"
+        and parsed.hostname == "storage.money"
         and parsed.path.rstrip("/") == "/deals"
     )
 
@@ -143,7 +143,7 @@ def main() -> int:
                     # Start at the protected route only when Chromium has not
                     # already followed its redirect to the E-ID provider.
                     current_host = (urlparse(observer.current_url).hostname or "").lower()
-                    if current_host == "money_storage.site":
+                    if current_host == "storage.money":
                         observer.command("Page.navigate", {"url": TARGET_URL})
                     print("MONEY_STORAGE_AUTH_TAB_ATTACHED=YES", flush=True)
                     continue
@@ -158,7 +158,7 @@ def main() -> int:
                     stable_since = None
                     continue
 
-                if eid_seen and host == "money_storage.site" and not is_money_storage_protected_route(observer.current_url):
+                if eid_seen and host == "storage.money" and not is_money_storage_protected_route(observer.current_url):
                     if not callback_navigation_started:
                         callback_navigation_started = True
                         observer.command("Page.navigate", {"url": TARGET_URL})
