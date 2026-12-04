@@ -30,6 +30,24 @@ class SberkassaProbeSyntaxTests(unittest.TestCase):
         self.assertNotIn("indexedDB", auth)
         self.assertNotIn("caches.open", auth)
 
+
+    def test_manual_auth_timeout_starts_after_tunnel_and_is_ten_minutes(self):
+        root = Path(__file__).resolve().parents[1]
+        shell = (root / "scripts" / "keep_browser_and_tunnel_alive.sh").read_text(encoding="utf-8")
+        shared = (root / "scripts" / "shared_browser_auth_probe.py").read_text(encoding="utf-8")
+        auth = (root / "scripts" / "sberkassa_auth_only.py").read_text(encoding="utf-8")
+        websocket_ready = shell.index('echo "PUBLIC_WEBSOCKET_HEALTHCHECK=HTTP_101"')
+        auth_start = shell.index('echo "AUTH_PROBES_STARTED_AFTER_TUNNEL_READY=YES"')
+        remote_url = shell.index('echo "REMOTE_BROWSER_URL=$TUNNEL_URL')
+        self.assertLess(websocket_ready, auth_start)
+        self.assertLess(auth_start, remote_url)
+        self.assertIn("SBERKASSA_AUTH_TIMEOUT_SECONDS=600", shell)
+        self.assertIn("SHARED_AUTH_TIMEOUT_SECONDS=600", shell)
+        self.assertIn('os.environ.get("SHARED_AUTH_TIMEOUT_SECONDS", "600")', shared)
+        self.assertIn('os.environ.get("SBERKASSA_AUTH_TIMEOUT_SECONDS", "600")', auth)
+        self.assertNotIn("SBERKASSA_AUTH_TIMEOUT_SECONDS=120", shell)
+        self.assertNotIn("SHARED_AUTH_TIMEOUT_SECONDS=120", shell)
+
     def test_api_collector_targets_deals_and_only_persists_approved_fields(self):
         root = Path(__file__).resolve().parents[1]
         source = (root / "scripts" / "sberkassa_api_collector.py").read_text(encoding="utf-8")
