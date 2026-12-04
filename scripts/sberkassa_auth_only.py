@@ -162,7 +162,7 @@ def main() -> int:
                     if not callback_navigation_started:
                         callback_navigation_started = True
                         observer.command("Page.navigate", {"url": TARGET_URL})
-                        print("SBERKASSA_POST_EID_RETURN_TO_EXCHANGE=STARTED", flush=True)
+                        print("SBERKASSA_POST_EID_RETURN_TO_DEALS=STARTED", flush=True)
                     continue
 
                 if eid_seen and is_sberkassa_protected_route(observer.current_url):
