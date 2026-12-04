@@ -667,7 +667,7 @@ echo "PUBLIC_WEBSOCKET_HEALTHCHECK=HTTP_101"
 if [ "$TARGET" = "auth_only" ] && [ "${AUTH_PROBES_PENDING:-0}" = "1" ]; then
   echo "AUTH_PROBES_STARTED_AFTER_TUNNEL_READY=YES"
   echo "MANUAL_AUTH_WINDOW_SECONDS=600"
-  MONEY_STORAGE_AUTH_ONLY=1 MONEY_STORAGE_STATUS_FILE=/tmp/money-storage-auth-status python3 scripts/money_storage_chromium_bridge.py >/tmp/money-storage-auth-only.log 2>&1 &
+  MONEY_STORAGE_AUTH_TIMEOUT_SECONDS=600 MONEY_STORAGE_AUTH_STATUS_FILE=/tmp/money-storage-auth-status python3 scripts/money_storage_auth_only.py >/tmp/money-storage-auth-only.log 2>&1 &
   MONEY_STORAGE_AUTH_PID=$!
   echo "MONEY_STORAGE_AUTH_HANDOFF_STARTED=YES"
   SBERKASSA_AUTH_ONLY=1 SBERKASSA_AUTH_TIMEOUT_SECONDS=600 SBERKASSA_AUTH_STATUS_FILE=/tmp/sberkassa-auth-status \
@@ -721,18 +721,18 @@ for i in $(seq 1 900); do
         exit 1
       fi
       MONEY_STORAGE_AUTH_STATUS="$(cat /tmp/money-storage-auth-status 2>/dev/null || echo WAITING_FOR_AUTH)"
-      if ! kill -0 "$MONEY_STORAGE_AUTH_PID" 2>/dev/null && [ "$MONEY_STORAGE_AUTH_STATUS" != "MONEY_STORAGE_AUTHENTICATED" ]; then
+      if ! kill -0 "$MONEY_STORAGE_AUTH_PID" 2>/dev/null && [ "$MONEY_STORAGE_AUTH_STATUS" != "MONEY_STORAGE_AUTHENTICATED" ] && [ "$MONEY_STORAGE_AUTH_STATUS" != "MONEY_STORAGE_RESTORED_PROFILE_ROUTE_STABLE" ]; then
         cat /tmp/money-storage-auth-only.log || true
         echo "MONEY_STORAGE_AUTH_PROBE_EXITED_BEFORE_SUCCESS"
         exit 1
       fi
       if [ "$AUTH_STATUS" = "ALL_THREE_TABS_AUTHENTICATED" ] && [ "${AUTH_COLLECTIONS_STARTED:-0}" != "1" ]; then
-        # The shared observer is not the authoritative Money Storage auth check.
-        # Require the dedicated CDP bridge to confirm the protected /deals document
-        # before any authenticated-tab markers can unlock profile encryption.
+        # Money Storage now uses the same URL-only E-ID observer pattern as Sberkassa.
+        # It is bound to the exact shared tab; no competing quote bridge or DOM
+        # heuristic may promote the profile.
         for auth_wait in $(seq 1 15); do
           MONEY_STORAGE_AUTH_STATUS="$(cat /tmp/money-storage-auth-status 2>/dev/null || echo WAITING_FOR_AUTH)"
-          [ "$MONEY_STORAGE_AUTH_STATUS" = "MONEY_STORAGE_AUTHENTICATED" ] && break
+          if [ "$MONEY_STORAGE_AUTH_STATUS" = "MONEY_STORAGE_AUTHENTICATED" ] || [ "$MONEY_STORAGE_AUTH_STATUS" = "MONEY_STORAGE_RESTORED_PROFILE_ROUTE_STABLE" ]; then break; fi
           if ! kill -0 "$MONEY_STORAGE_AUTH_PID" 2>/dev/null; then
             cat /tmp/money-storage-auth-only.log || true
             echo "MONEY_STORAGE_AUTH_PROBE_EXITED_BEFORE_SUCCESS"
@@ -741,7 +741,7 @@ for i in $(seq 1 900); do
           sleep 2
         done
         MONEY_STORAGE_AUTH_STATUS="$(cat /tmp/money-storage-auth-status 2>/dev/null || echo WAITING_FOR_AUTH)"
-        if [ "$MONEY_STORAGE_AUTH_STATUS" != "MONEY_STORAGE_AUTHENTICATED" ]; then
+        if [ "$MONEY_STORAGE_AUTH_STATUS" != "MONEY_STORAGE_AUTHENTICATED" ] && [ "$MONEY_STORAGE_AUTH_STATUS" != "MONEY_STORAGE_RESTORED_PROFILE_ROUTE_STABLE" ]; then
           cat /tmp/money-storage-auth-only.log || true
           echo "MONEY_STORAGE_AUTH_CONFIRMATION_MISSING; profile save blocked"
           exit 1
