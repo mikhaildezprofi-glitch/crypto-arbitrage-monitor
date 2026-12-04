@@ -19,7 +19,7 @@ import websocket
 
 DEBUG_ENDPOINT = "http://127.0.0.1:9222/json/list"
 STATUS_FILE = Path(os.environ.get("SBERKASSA_AUTH_STATUS_FILE", "/tmp/sberkassa-auth-status"))
-TARGET_URL = "https://sberkassa.site/deals#tab-3"
+TARGET_URL = "https://sberkassa.site/exchange"
 AUTH_TIMEOUT_SECONDS = int(os.environ.get("SBERKASSA_AUTH_TIMEOUT_SECONDS", "1800"))
 RESTORED_PROFILE = os.environ.get("CHROMIUM_PROFILE_RESTORED", "0") == "1"
 RESTORED_STABLE_SECONDS = 12
@@ -109,12 +109,12 @@ class NavigationObserver:
         self.event(message)
 
 
-def is_sberkassa_deals(url: str) -> bool:
+def is_sberkassa_protected_route(url: str) -> bool:
     parsed = urlparse(url)
     return (
         parsed.scheme in ("https", "http")
         and parsed.hostname == "sberkassa.site"
-        and parsed.path.rstrip("/") == "/deals"
+        and parsed.path.rstrip("/") == "/exchange"
     )
 
 
@@ -158,11 +158,11 @@ def main() -> int:
                     stable_since = None
                     continue
 
-                if eid_seen and host == "sberkassa.site" and not is_sberkassa_deals(observer.current_url):
+                if eid_seen and host == "sberkassa.site" and not is_sberkassa_protected_route(observer.current_url):
                     if not callback_navigation_started:
                         callback_navigation_started = True
                         observer.command("Page.navigate", {"url": TARGET_URL})
-                        print("SBERKASSA_POST_EID_RETURN_TO_DEALS=STARTED", flush=True)
+                        print("SBERKASSA_POST_EID_RETURN_TO_EXCHANGE=STARTED", flush=True)
                     continue
 
                 if eid_seen and is_sberkassa_deals(observer.current_url):
