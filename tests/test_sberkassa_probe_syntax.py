@@ -57,6 +57,14 @@ class SberkassaProbeSyntaxTests(unittest.TestCase):
         self.assertIn('parsed_live.netloc + parsed_live.path', source)
         self.assertNotIn("webSocketDebuggerUrl", source[source.index("if not item:"):source.index("continue", source.index("if not item:")) + len("continue")])
 
+    def test_money_storage_eid_return_navigation_has_one_owner(self):
+        root = Path(__file__).resolve().parents[1]
+        source = (root / "scripts" / "shared_browser_auth_probe.py").read_text(encoding="utf-8")
+        compile(source, "shared_browser_auth_probe.py", "exec")
+        self.assertIn('state_class == "POST_AUTH_REDIRECT_HOME" and name == "money_storage"', source)
+        self.assertIn("POST_AUTH_REDIRECT_HOME_WAITING_FOR_BRIDGE", source)
+        self.assertIn("owner=money_storage_bridge", source)
+
     def test_api_collector_targets_deals_and_only_persists_approved_fields(self):
         root = Path(__file__).resolve().parents[1]
         source = (root / "scripts" / "sberkassa_api_collector.py").read_text(encoding="utf-8")
