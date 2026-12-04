@@ -77,24 +77,33 @@ class SberkassaProbeSyntaxTests(unittest.TestCase):
         self.assertNotIn('"https://storage.money/deals#tab-3"', verification)
         self.assertIn("CHROMIUM_PROFILE_RESTORED", shell)
 
-    def test_profile_save_requires_dedicated_money_storage_auth_probe(self):
+    def test_money_storage_auth_uses_sberkassa_style_url_only_probe(self):
         root = Path(__file__).resolve().parents[1]
-        source = (root / "scripts" / "keep_browser_and_tunnel_alive.sh").read_text(encoding="utf-8")
-        shared_gate = source.index('if [ "$AUTH_STATUS" = "ALL_THREE_TABS_AUTHENTICATED" ]')
-        dedicated_gate = source.index('MONEY_STORAGE_AUTH_STATUS="$(cat /tmp/money-storage-auth-status', shared_gate)
-        marker_gate = source.index('cp session-authenticated.txt shared-session-authenticated-tabs.txt', shared_gate)
-        self.assertLess(dedicated_gate, marker_gate)
-        self.assertIn('MONEY_STORAGE_AUTH_STATUS" != "MONEY_STORAGE_AUTHENTICATED"', source[shared_gate:marker_gate])
-        self.assertIn("MONEY_STORAGE_AUTH_CONFIRMATION_MISSING; profile save blocked", source[shared_gate:marker_gate])
-        self.assertIn("cat /tmp/money-storage-auth-only.log", source[shared_gate:marker_gate])
+        auth = (root / "scripts" / "money_storage_auth_only.py").read_text(encoding="utf-8")
+        shell = (root / "scripts" / "keep_browser_and_tunnel_alive.sh").read_text(encoding="utf-8")
+        shared = (root / "scripts" / "shared_browser_auth_probe.py").read_text(encoding="utf-8")
+        compile(auth, "money_storage_auth_only.py", "exec")
+        compile(shared, "shared_browser_auth_probe.py", "exec")
+        self.assertIn('TARGET_URL = "https://storage.money/deals"', auth)
+        self.assertIn("is_money_storage_protected_route", auth)
+        self.assertIn("Page.frameNavigated", auth)
+        self.assertIn("expected_id", auth)
+        self.assertNotIn("Runtime.evaluate", auth)
+        self.assertNotIn("document.", auth)
+        self.assertNotIn("localStorage", auth)
+        self.assertNotIn("indexedDB", auth)
+        self.assertIn("python3 scripts/money_storage_auth_only.py", shell)
+        self.assertNotIn("MONEY_STORAGE_AUTH_ONLY=1 MONEY_STORAGE_STATUS_FILE=/tmp/money-storage-auth-status python3 scripts/money_storage_chromium_bridge.py", shell)
+        self.assertIn("classify_money_storage_route", shared)
+        self.assertIn("MONEY_STORAGE_RESTORED_PROFILE_ROUTE_STABLE", shared)
 
     def test_money_storage_eid_return_navigation_has_one_owner(self):
         root = Path(__file__).resolve().parents[1]
         source = (root / "scripts" / "shared_browser_auth_probe.py").read_text(encoding="utf-8")
         compile(source, "shared_browser_auth_probe.py", "exec")
         self.assertIn('state_class == "POST_AUTH_REDIRECT_HOME" and name == "money_storage"', source)
-        self.assertIn("POST_AUTH_REDIRECT_HOME_WAITING_FOR_BRIDGE", source)
-        self.assertIn("owner=money_storage_bridge", source)
+        self.assertIn("POST_AUTH_REDIRECT_HOME_WAITING_FOR_AUTH_PROBE", source)
+        self.assertIn("owner=money_storage_auth_probe", source)
 
     def test_api_collector_targets_deals_and_only_persists_approved_fields(self):
         root = Path(__file__).resolve().parents[1]
