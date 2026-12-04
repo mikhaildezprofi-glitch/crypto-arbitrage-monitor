@@ -12,7 +12,7 @@ import os
 import time
 import urllib.request
 from pathlib import Path
-from urllib.parse import urlparse
+from urllib.parse import parse_qs, urlparse
 
 import websocket
 
@@ -131,9 +131,12 @@ class NetworkAuthObserver:
             if parsed.hostname == API_HOST and parsed.path == API_PATH:
                 request_id = str(params.get("requestId", ""))
                 request_method = str(request.get("method", "")).upper()
-                if request_method == "GET":
+                query = parse_qs(parsed.query, keep_blank_values=True)
+                source = query.get("from", [""])[0].upper()
+                destination = query.get("to", [""])[0].upper()
+                if request_method == "GET" and source == "ERUB" and destination == "RUB":
                     self.requests[request_id] = True
-                    print("SBERKASSA_API_NATURAL_REQUEST=SEEN method=GET path=/public_deals/fetch", flush=True)
+                    print("SBERKASSA_API_NATURAL_REQUEST=SEEN method=GET path=/public_deals/fetch direction=ERUB->RUB", flush=True)
                 else:
                     print("SBERKASSA_API_NATURAL_REQUEST=IGNORED_NON_GET", flush=True)
         elif method == "Network.responseReceived":
@@ -171,8 +174,8 @@ class NetworkAuthObserver:
                 self.result = "API_INVALID_JSON"
                 return
             if isinstance(payload, dict) and "result" in payload and payload.get("result") != "ok":
-                self.result = "API_RESULT_NOT_OK"
-                print("SBERKASSA_API_AUTH=APPLICATION_REJECTED", flush=True)
+                self.auth_rejected = True
+                print("SBERKASSA_API_AUTH=APPLICATION_REJECTED_MANUAL_EID_REQUIRED", flush=True)
                 return
             count = len(offer_rows(payload))
             print("SBERKASSA_API_JSON=VALID offers_with_back_rate=" + str(count), flush=True)
