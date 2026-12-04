@@ -48,6 +48,15 @@ class SberkassaProbeSyntaxTests(unittest.TestCase):
         self.assertNotIn("SBERKASSA_AUTH_TIMEOUT_SECONDS=120", shell)
         self.assertNotIn("SHARED_AUTH_TIMEOUT_SECONDS=120", shell)
 
+    def test_missing_shared_tab_logs_sanitized_live_page_inventory(self):
+        root = Path(__file__).resolve().parents[1]
+        source = (root / "scripts" / "shared_browser_auth_probe.py").read_text(encoding="utf-8")
+        compile(source, "shared_browser_auth_probe.py", "exec")
+        self.assertIn('states[name] = "TAB_TARGET_MISSING"', source)
+        self.assertIn("expected_target_missing live_page_count=%s live_pages=%s", source)
+        self.assertIn('parsed_live.netloc + parsed_live.path', source)
+        self.assertNotIn("webSocketDebuggerUrl", source[source.index("if not item:"):source.index("continue", source.index("if not item:")) + len("continue")])
+
     def test_api_collector_targets_deals_and_only_persists_approved_fields(self):
         root = Path(__file__).resolve().parents[1]
         source = (root / "scripts" / "sberkassa_api_collector.py").read_text(encoding="utf-8")
