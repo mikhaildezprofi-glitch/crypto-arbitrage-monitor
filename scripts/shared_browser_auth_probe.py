@@ -270,6 +270,17 @@ def main() -> int:
                     item = by_id.get(bound_ids[key])
                     if not item:
                         states[name] = "TAB_TARGET_MISSING"
+                        live_pages = []
+                        for live_item in targets:
+                            parsed_live = urlparse(live_item.get("url", ""))
+                            live_pages.append(
+                                (parsed_live.netloc + parsed_live.path)[:120]
+                                if parsed_live.scheme in ("http", "https") else "non_http_page"
+                            )
+                        details[name] = (
+                            "expected_target_missing live_page_count=%s live_pages=%s"
+                            % (len(targets), ",".join(live_pages[:12]) or "none")
+                        )
                         continue
                     try:
                         if key[0] == "sberkassa.site":
