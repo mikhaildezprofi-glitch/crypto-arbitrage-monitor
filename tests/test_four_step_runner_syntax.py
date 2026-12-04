@@ -33,7 +33,9 @@ class FourStepRunnerSyntaxTests(unittest.TestCase):
         self.assertIn("SBERKASSA_SNAPSHOT:", workflow)
         self.assertIn("sberkassa-current-api-offers/sberkassa-current-offers.json", workflow)
         self.assertIn("workflow_call:", reusable)
-        self.assertIn("chromium-profile-money_storage-${{ github.ref_name }}-${{ inputs.target || 'manual' }}-", reusable)
+        self.assertIn("CHROMIUM_PROFILE_CACHE_NAME: ${{ inputs.target == 'sberkassa' && 'sberkassa' || 'money_storage' }}", reusable)
+        self.assertIn("chromium-profile-${{ env.CHROMIUM_PROFILE_CACHE_NAME }}-${{ github.ref_name }}-", reusable)
+        self.assertIn("SBERKASSA_API_CAPTURE_COMPLETE", reusable)
         self.assertIn("four-step-quote-test-${{ github.ref }}", workflow)
         self.assertIn("  cancel-in-progress: false", workflow)
 
