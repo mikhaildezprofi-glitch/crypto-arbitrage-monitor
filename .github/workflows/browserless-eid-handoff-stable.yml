@@ -377,7 +377,7 @@ jobs:
               --remote-allow-origins=* \
               --user-data-dir="$PROFILE_DIR" \
               --window-size=1440,900 \
-              "https://storage.money/deals#tab-3" >/tmp/money-storage-session-chrome-$attempt.log 2>&1 &
+              >/tmp/money-storage-session-chrome-$attempt.log 2>&1 &
             BROWSER_PID=$!
             set +e
             MONEY_STORAGE_NONINTERACTIVE=1 \
