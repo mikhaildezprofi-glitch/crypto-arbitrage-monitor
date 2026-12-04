@@ -336,6 +336,8 @@ def deals_form_diagnostics(cdp: CDP) -> dict:
 
 def select_approved_currency_pair(cdp: CDP) -> dict:
     """Select the approved pair through visible fields and their rendered dropdowns."""
+    # Ignore any default-pair request made while the page initially rendered.
+    cdp.evaluate("window.__moneyStorageOffersCaptures = []; true")
     def inspect_field(name: str) -> dict:
         expression = """(() => {
           const name = __FIELD__;
