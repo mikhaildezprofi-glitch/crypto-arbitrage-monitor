@@ -678,7 +678,7 @@ fi
 echo "REMOTE_BROWSER_URL=$TUNNEL_URL/$ACCESS_TOKEN/token-vnc.html"
 echo "REMOTE_BROWSER_AUTH=automatic via temporary per-run access token"
 echo "VNC_AUTH=automatic; credentials are not printed"
-echo "Complete E-ID only in this remote browser. Treat the URL as a temporary secret."
+echo "Complete Money Storage and Sberkassa sign-ins in this same browser; leave all three tabs open. Treat the URL as a temporary secret."
 
 # Forward only the browser's sanitized diagnostic lines into Actions logs.
 # The browser process writes to a private file; without this relay its
