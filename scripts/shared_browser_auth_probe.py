@@ -193,7 +193,7 @@ def classify_money_storage_route(key: tuple[str, str], state: dict) -> str:
         if path in ("/", "/home", "/index.php", "/account"):
             return "POST_AUTH_REDIRECT_HOME"
         return "AUTH_HANDOFF_IN_PROGRESS"
-    if state.get("auth_status") in {"MONEY_STORAGE_AUTHENTICATED", "MONEY_STORAGE_RESTORED_PROFILE_ROUTE_STABLE"}:
+    if state.get("auth_status") in {"MONEY_STORAGE_AUTHENTICATED", "MONEY_STORAGE_RESTORED_PROFILE_HTTP_CONFIRMED"}:
         return "AUTHENTICATED"
     return "AUTHENTICATION_UNCONFIRMED"
 
