@@ -291,7 +291,16 @@ def main() -> int:
                             state = evaluate(item["webSocketDebuggerUrl"])
                             state_class = classify(key, state)
                             details[name] = diagnostic(key, state)
-                        if state_class == "POST_AUTH_REDIRECT_HOME":
+                        if state_class == "POST_AUTH_REDIRECT_HOME" and name == "money_storage":
+                            # The dedicated Money Storage bridge owns its E-ID
+                            # callback and return navigation. Avoid racing it with
+                            # a second Page.navigate from this observer.
+                            states[name] = "POST_AUTH_REDIRECT_HOME_WAITING_FOR_BRIDGE"
+                            print(
+                                "SHARED_AUTH_POST_EID_NAVIGATION_DEFERRED tab=money_storage owner=money_storage_bridge",
+                                flush=True,
+                            )
+                        elif state_class == "POST_AUTH_REDIRECT_HOME":
                             attempts = redirect_attempts.get(key, 0)
                             last_attempt = redirect_last_attempt.get(key, 0.0)
                             now_attempt = time.monotonic()
