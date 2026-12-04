@@ -262,13 +262,15 @@ done
 
 CHROMIUM_START_ARGS=("$CHROMIUM_START_URL")
 if [ "$TARGET" = "all" ] || [ "$TARGET" = "browser_tabs_only" ] || [ "$TARGET" = "auth_only" ] || [ "$TARGET" = "discovery_only" ]; then
-  # Reopen the exact protected routes on every runner. Authentication is
-  # carried by the encrypted Chromium profile; browser tab restore files
-  # are not required and may not exist on headless CI runners.
-  CHROMIUM_START_ARGS=("$CHROMIUM_START_URL" "${EXTRA_START_URLS[@]}")
   if [ "${CHROMIUM_PROFILE_RESTORED:-0}" = "1" ]; then
-    echo "CHROMIUM_PROFILE_RESTORED=YES; OPENING_PROTECTED_ROUTES=YES"
+    # Money Storage issues a browser-session cookie during E-ID. Chromium
+    # normally drops session cookies after a clean exit unless the previous
+    # browser session is restored. Reopen the saved tabs with
+    # --restore-last-session instead of starting a new browser session.
+    CHROMIUM_START_ARGS=()
+    echo "CHROMIUM_PROFILE_RESTORED=YES; RESTORING_PREVIOUS_BROWSER_SESSION=YES"
   else
+    CHROMIUM_START_ARGS=("$CHROMIUM_START_URL" "${EXTRA_START_URLS[@]}")
     echo "CHROMIUM_SESSION_RESTORE=FIRST_RUN_OPEN_THREE_TABS"
   fi
 fi
@@ -280,6 +282,7 @@ setsid env DISPLAY=:99 "$CHROMIUM_BIN" \
   --no-first-run \
   --no-default-browser-check \
   --password-store=basic \
+  ${CHROMIUM_PROFILE_RESTORED:+--restore-last-session} \
   --remote-debugging-address=127.0.0.1 \
   --remote-debugging-port=9222 \
   --remote-allow-origins=* \
