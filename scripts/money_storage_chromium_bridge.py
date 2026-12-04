@@ -335,51 +335,54 @@ def deals_form_diagnostics(cdp: CDP) -> dict:
 
 
 def select_approved_currency_pair(cdp: CDP) -> dict:
-    """Select the approved pair through visible fields and their rendered dropdowns."""
-    # Ignore any default-pair request made while the page initially rendered.
+    """Select ECR → USDT by the visible left/right controls, not assumed field names."""
+    # Ignore requests caused by the page's initial default selection.
     cdp.evaluate("window.__moneyStorageOffersCaptures = []; true")
-    def inspect_field(name: str) -> dict:
-        expression = """(() => {
-          const name = __FIELD__;
-          const matches = Array.from(document.querySelectorAll("select"))
-            .filter(el => el.name === name || el.id === name);
-          if (matches.length !== 1) return {ok:false, reason:"CURRENCY_FIELD_NOT_UNIQUE", count:matches.length};
-          const select = matches[0];
-          const wrapper = select.tomselect?.wrapper || select.closest(".ts-wrapper");
-          const control = select.tomselect?.control || wrapper?.querySelector(".ts-control");
-          if (!wrapper || !control) return {ok:false, reason:"CURRENCY_FIELD_CONTROL_NOT_FOUND"};
-          const rect = control.getBoundingClientRect();
-          const style = getComputedStyle(control);
-          const visible = rect.width > 0 && rect.height > 0
-            && style.display !== "none" && style.visibility !== "hidden";
-          return {
-            ok:visible, reason:visible ? "FIELD_READY" : "CURRENCY_FIELD_NOT_VISIBLE",
-            defaultValue:String(select.value || "").toUpperCase(),
-            defaultText:String(select.selectedOptions?.[0]?.textContent || "").replace(/\\s+/g," ").trim().slice(0,100),
-            x:rect.left + rect.width/2, y:rect.top + rect.height/2
-          };
-        })()""".replace("__FIELD__", json.dumps(name))
-        result = cdp.evaluate(expression)
-        if not isinstance(result, dict) or not result.get("ok"):
-            reason = result.get("reason", "CURRENCY_FIELD_INSPECTION_FAILED") if isinstance(result, dict) else "CURRENCY_FIELD_INSPECTION_FAILED"
-            print("MONEY_STORAGE_CURRENCY_STAGE=DEFAULT_CHECK field=%s status=FAILED reason=%s" % (name, reason), flush=True)
-            raise RuntimeError("Money Storage currency selection failed closed: " + str(reason))
-        print("MONEY_STORAGE_CURRENCY_DEFAULT field=%s value=%s label=%r" % (
-            name, result.get("defaultValue", ""), result.get("defaultText", "")
-        ), flush=True)
-        return result
+
+    visible_fields = cdp.evaluate("""(() => {
+      const visible = element => {
+        const rect = element.getBoundingClientRect(), style = getComputedStyle(element);
+        return rect.width > 0 && rect.height > 0
+          && style.display !== "none" && style.visibility !== "hidden";
+      };
+      return Array.from(document.querySelectorAll("select")).map((select, index) => {
+        const wrapper = select.tomselect?.wrapper || select.closest(".ts-wrapper");
+        const control = select.tomselect?.control || wrapper?.querySelector(".ts-control");
+        if (!wrapper || !control || !visible(control)) return null;
+        const rect = control.getBoundingClientRect();
+        return {
+          index, name: String(select.name || ""), id: String(select.id || ""),
+          value: String(select.value || "").toUpperCase(),
+          text: String(select.selectedOptions?.[0]?.textContent || "").replace(/\\s+/g," ").trim().slice(0,100),
+          x: rect.left + rect.width/2, y: rect.top + rect.height/2
+        };
+      }).filter(Boolean).sort((a,b) => a.x-b.x);
+    })()""")
+    if not isinstance(visible_fields, list) or len(visible_fields) != 2:
+        count = len(visible_fields) if isinstance(visible_fields, list) else "invalid"
+        print("MONEY_STORAGE_CURRENCY_STAGE=FIELD_DISCOVERY status=FAILED reason=EXPECTED_TWO_VISIBLE_FIELDS count=%s" % count, flush=True)
+        raise RuntimeError("Money Storage currency selection failed closed: EXPECTED_TWO_VISIBLE_FIELDS")
+
+    left_field, right_field = visible_fields
+    if right_field["x"] - left_field["x"] < 40:
+        print("MONEY_STORAGE_CURRENCY_STAGE=FIELD_DISCOVERY status=FAILED reason=FIELD_GEOMETRY_AMBIGUOUS", flush=True)
+        raise RuntimeError("Money Storage currency selection failed closed: FIELD_GEOMETRY_AMBIGUOUS")
+
+    print("MONEY_STORAGE_CURRENCY_DEFAULT side=LEFT label=%r value=%s name=%r id=%r" % (
+        left_field["text"], left_field["value"], left_field["name"], left_field["id"]), flush=True)
+    print("MONEY_STORAGE_CURRENCY_DEFAULT side=RIGHT label=%r value=%s name=%r id=%r" % (
+        right_field["text"], right_field["value"], right_field["name"], right_field["id"]), flush=True)
 
     def click_point(x: float, y: float, label: str) -> None:
         cdp.command("Input.dispatchMouseEvent", {"type":"mouseMoved", "x":x, "y":y})
         cdp.command("Input.dispatchMouseEvent", {"type":"mousePressed", "x":x, "y":y, "button":"left", "clickCount":1})
         cdp.command("Input.dispatchMouseEvent", {"type":"mouseReleased", "x":x, "y":y, "button":"left", "clickCount":1})
-        print("MONEY_STORAGE_CURRENCY_STAGE=CLICK field=%s status=CLICKED" % label, flush=True)
+        print("MONEY_STORAGE_CURRENCY_STAGE=CLICK side=%s status=CLICKED" % label, flush=True)
 
-    def choose_from_open_list(name: str, expected: str) -> dict:
+    def choose_from_open_list(field: dict, side: str, expected: str) -> dict:
+        index = int(field["index"])
         expression = """(() => {
-          const name = __FIELD__;
-          const select = Array.from(document.querySelectorAll("select"))
-            .find(el => el.name === name || el.id === name);
+          const select = Array.from(document.querySelectorAll("select"))[__INDEX__];
           const dropdown = select?.tomselect?.dropdown
             || select?.closest(".ts-wrapper")?.querySelector(".ts-dropdown");
           if (!select || !dropdown || !dropdown.getClientRects().length)
@@ -397,61 +400,57 @@ def select_approved_currency_pair(cdp: CDP) -> dict:
               };
             });
           return {ok:true, options};
-        })()""".replace("__FIELD__", json.dumps(name))
+        })()""".replace("__INDEX__", str(index))
         result = cdp.evaluate(expression)
         if not isinstance(result, dict) or not result.get("ok"):
             reason = result.get("reason", "CURRENCY_LIST_NOT_OPENED") if isinstance(result, dict) else "CURRENCY_LIST_INSPECTION_FAILED"
-            print("MONEY_STORAGE_CURRENCY_STAGE=LIST_INSPECTION field=%s status=FAILED reason=%s" % (name, reason), flush=True)
+            print("MONEY_STORAGE_CURRENCY_STAGE=LIST_INSPECTION side=%s status=FAILED reason=%s" % (side, reason), flush=True)
             raise RuntimeError("Money Storage currency selection failed closed: " + str(reason))
         options = result.get("options", [])
-        print("MONEY_STORAGE_CURRENCY_LIST field=%s count=%s values=%s" % (
-            name, len(options), ",".join(item.get("value") or "UNMAPPED" for item in options[:40])
+        print("MONEY_STORAGE_CURRENCY_LIST side=%s count=%s values=%s" % (
+            side, len(options), ",".join(item.get("value") or "UNMAPPED" for item in options[:40])
         ), flush=True)
         matches = [item for item in options if item.get("value") == expected]
-        if len(matches) == 0:
-            print("MONEY_STORAGE_CURRENCY_STAGE=OPTION_LOOKUP field=%s status=FAILED reason=REQUIRED_CURRENCY_NOT_FOUND expected=%s" % (name, expected), flush=True)
-            raise RuntimeError("Money Storage currency selection failed closed: REQUIRED_CURRENCY_NOT_FOUND %s=%s" % (name, expected))
         if len(matches) != 1:
-            print("MONEY_STORAGE_CURRENCY_STAGE=OPTION_LOOKUP field=%s status=FAILED reason=AMBIGUOUS_CURRENCY_OPTION expected=%s matches=%s" % (name, expected, len(matches)), flush=True)
-            raise RuntimeError("Money Storage currency selection failed closed: AMBIGUOUS_CURRENCY_OPTION %s=%s" % (name, expected))
+            reason = "REQUIRED_CURRENCY_NOT_FOUND" if not matches else "AMBIGUOUS_CURRENCY_OPTION"
+            print("MONEY_STORAGE_CURRENCY_STAGE=OPTION_LOOKUP side=%s status=FAILED reason=%s expected=%s matches=%s" % (
+                side, reason, expected, len(matches)), flush=True)
+            raise RuntimeError("Money Storage currency selection failed closed: %s side=%s expected=%s" % (
+                reason, side, expected))
         item = matches[0]
-        click_point(float(item["x"]), float(item["y"]), name + ":" + expected)
+        click_point(float(item["x"]), float(item["y"]), side + ":" + expected)
         time.sleep(0.25)
         return {"value":expected, "label":item.get("text","")}
 
-    for field, expected in (("select_from","ECR"), ("select_to","USDT")):
-        state = inspect_field(field)
-        click_point(float(state["x"]), float(state["y"]), field)
+    for side, field, expected in (
+        ("LEFT", left_field, "ECR"),
+        ("RIGHT", right_field, "USDT"),
+    ):
+        click_point(float(field["x"]), float(field["y"]), side)
         time.sleep(0.25)
-        choose_from_open_list(field, expected)
+        choose_from_open_list(field, side, expected)
 
     verification = cdp.evaluate("""(() => {
-      const read = name => {
-        const found = Array.from(document.querySelectorAll("select"))
-          .filter(el => el.name===name || el.id===name);
-        if (found.length!==1) return null;
-        const el=found[0];
-        return {
-          value:String(el.value||"").toUpperCase(),
+      const fields = Array.from(document.querySelectorAll("select")).map((el,index) => {
+        const wrapper=el.tomselect?.wrapper || el.closest(".ts-wrapper");
+        const control=el.tomselect?.control || wrapper?.querySelector(".ts-control");
+        if (!control) return null;
+        const r=control.getBoundingClientRect();
+        return {index,x:r.left+r.width/2,value:String(el.value||"").toUpperCase(),
           controlValue:String(el.tomselect?.getValue?.()||"").toUpperCase(),
-          selectedText:String(el.selectedOptions?.[0]?.textContent||"").replace(/\\s+/g," ").trim().slice(0,100)
-        };
-      };
-      const from=read("select_from"), to=read("select_to");
-      const ok=!!from && !!to && from.value==="ECR" && from.controlValue==="ECR"
-        && to.value==="USDT" && to.controlValue==="USDT";
-      return {ok, from, to, reason:ok ? "SELECTION_CONFIRMED" : "SELECTION_VERIFICATION_FAILED"};
+          selectedText:String(el.selectedOptions?.[0]?.textContent||"").replace(/\\s+/g," ").trim().slice(0,100)};
+      }).filter(Boolean).sort((a,b)=>a.x-b.x);
+      const left=fields[0], right=fields[1];
+      const ok=fields.length===2 && left.value==="ECR" && left.controlValue==="ECR"
+        && right.value==="USDT" && right.controlValue==="USDT";
+      return {ok,left,right,reason:ok ? "SELECTION_CONFIRMED" : "SELECTION_VERIFICATION_FAILED"};
     })()""")
     if not isinstance(verification, dict) or not verification.get("ok"):
-        reason = verification.get("reason", "SELECTION_VERIFICATION_FAILED") if isinstance(verification, dict) else "SELECTION_VERIFICATION_FAILED"
-        print("MONEY_STORAGE_CURRENCY_STAGE=FINAL_VERIFY status=FAILED reason=%s observed=%s" % (
-            reason, json.dumps(verification, ensure_ascii=False, sort_keys=True)[:400]
-        ), flush=True)
-        raise RuntimeError("Money Storage currency selection failed closed: " + str(reason))
-    print("MONEY_STORAGE_CURRENCY_STAGE=FINAL_VERIFY status=CONFIRMED from=ECR to=USDT labels=%s" % (
-        json.dumps({"from":verification["from"]["selectedText"], "to":verification["to"]["selectedText"]}, ensure_ascii=False, sort_keys=True)
-    ), flush=True)
-    return verification
+        print("MONEY_STORAGE_CURRENCY_STAGE=FINAL_VERIFY status=FAILED details=%s" % (
+            json.dumps(verification, ensure_ascii=False, sort_keys=True)[:500]), flush=True)
+        raise RuntimeError("Money Storage currency selection failed closed: SELECTION_VERIFICATION_FAILED")
+    print("MONEY_STORAGE_CURRENCY_STAGE=FINAL_VERIFY status=CONFIRMED from=ECR to=USDT", flush=True)
+    return {"from":"ECR", "to":"USDT"}
 
 
 def click_official_eid_action(cdp: CDP) -> dict:
