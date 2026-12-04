@@ -349,7 +349,7 @@ class ApiObserver:
                 "api_response_received",
                 "OK" if 200 <= status < 300 else "ERROR",
                 "Получен ответ API.",
-                status=status,
+                http_status=status,
                 content_type=mime.split(";", 1)[0],
             )
             if not 200 <= status < 300:
@@ -393,7 +393,7 @@ def main() -> int:
         status = AUTH_STATUS_FILE.read_text(encoding="utf-8").strip() if AUTH_STATUS_FILE.exists() else ""
         if status not in {"SBERKASSA_AUTHENTICATED", "SBERKASSA_RESTORED_PROFILE_ROUTE_STABLE"}:
             raise CollectionError("Авторизация не подтверждена auth-only скриптом: %s." % (status or "status file missing"))
-        reporter.log("authorization_check", "OK", "Авторизация подтверждена; auth-only файл не изменяется.", status=status)
+        reporter.log("authorization_check", "OK", "Авторизация подтверждена; auth-only файл не изменяется.", auth_status=status)
 
         reporter.log("chromium_attach", "START", "Подключение к уже запущенному Chromium через CDP.")
         deadline = time.monotonic() + 30
