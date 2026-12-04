@@ -33,6 +33,44 @@ def bind_auth_probe_to_exchange_tab() -> None:
     auth_only.page_targets = page_targets_for_exchange_tab
 
 
+def navigate_authenticated_tab_to_deals() -> None:
+    """Navigate the already authenticated Sberkassa tab to the deals page."""
+    import websocket
+    from urllib.parse import urlparse
+
+    targets = auth_only.page_targets()
+    candidates = [
+        item for item in targets
+        if urlparse(str(item.get("url", ""))).hostname == "sberkassa.site"
+        and urlparse(str(item.get("url", ""))).path.rstrip("/") == "/exchange"
+        and item.get("webSocketDebuggerUrl")
+    ]
+    if not candidates:
+        raise RuntimeError("Authenticated Sberkassa /exchange tab was not found.")
+
+    ws = websocket.create_connection(
+        candidates[0]["webSocketDebuggerUrl"],
+        timeout=5,
+        suppress_origin=True,
+        enable_multithread=True,
+    )
+    try:
+        ws.send(json.dumps({
+            "id": 1,
+            "method": "Page.navigate",
+            "params": {"url": "https://sberkassa.site/deals#tab-3"},
+        }))
+        while True:
+            message = json.loads(ws.recv())
+            if message.get("id") == 1:
+                if message.get("error"):
+                    raise RuntimeError("CDP navigation to Sberkassa deals failed.")
+                break
+    finally:
+        ws.close()
+    print("SBERKASSA_AUTHENTICATED_TAB_NAVIGATED_TO_DEALS=YES", flush=True)
+
+
 def main() -> int:
     bind_auth_probe_to_exchange_tab()
     print("SBERKASSA_PIPELINE_STEP=AUTH_ONLY_START", flush=True)
@@ -54,6 +92,7 @@ def main() -> int:
         print("SBERKASSA_PIPELINE_STEP=AUTH_ONLY_COMPLETE", flush=True)
         return 0
 
+    navigate_authenticated_tab_to_deals()
     print("SBERKASSA_PIPELINE_STEP=API_COLLECTOR_START", flush=True)
     result = collector_main()
     if result == 0:
