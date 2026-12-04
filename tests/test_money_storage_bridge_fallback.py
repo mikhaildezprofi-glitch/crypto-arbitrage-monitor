@@ -104,19 +104,18 @@ class MoneyStorageBridgeFallbackTests(unittest.TestCase):
         offer_read = source.index("snapshot = fetch_from_authenticated_page(page)")
         self.assertLess(fallback, offer_read)
 
-    def test_interactive_auth_only_mode_never_reads_money_storage_quotes(self):
+    def test_interactive_auth_only_mode_uses_shared_url_probe(self):
         root = Path(__file__).resolve().parents[1]
-        source = (root / "scripts" / "money_storage_chromium_bridge.py").read_text(encoding="utf-8")
+        source = (root / "scripts" / "money_storage_auth_only.py").read_text(encoding="utf-8")
         ast.parse(source)
-        self.assertIn('MONEY_STORAGE_AUTH_ONLY = os.environ.get("MONEY_STORAGE_AUTH_ONLY") == "1"', source)
-        self.assertIn("DEADLINE_SECONDS = 600 if MONEY_STORAGE_AUTH_ONLY", source)
-        self.assertIn("if MONEY_STORAGE_AUTH_ONLY and host == \"storage.money\" and storage_page == \"deals\":", source)
-        self.assertIn('STATUS_FILE.write_text("MONEY_STORAGE_AUTHENTICATED"', source)
-        self.assertIn("if RETURN_ONLY or SESSION_CHECK or FORM_INSPECTION or MONEY_STORAGE_AUTH_ONLY:", source)
-        self.assertIn("and not MONEY_STORAGE_AUTH_ONLY:", source)
+        self.assertIn('TARGET_URL = "https://storage.money/deals"', source)
+        self.assertIn("Page.frameNavigated", source)
+        self.assertIn("MONEY_STORAGE_AUTHENTICATED", source)
+        self.assertNotIn("Runtime.evaluate", source)
+        self.assertNotIn("document.", source)
         shell = (root / "scripts" / "keep_browser_and_tunnel_alive.sh").read_text(encoding="utf-8")
         tunnel_ready = shell.index('echo "PUBLIC_WEBSOCKET_HEALTHCHECK=HTTP_101"')
-        auth_start = shell.index("MONEY_STORAGE_AUTH_ONLY=1 MONEY_STORAGE_STATUS_FILE=/tmp/money-storage-auth-status")
+        auth_start = shell.index("MONEY_STORAGE_AUTH_TIMEOUT_SECONDS=600 MONEY_STORAGE_AUTH_STATUS_FILE=/tmp/money-storage-auth-status python3 scripts/money_storage_auth_only.py")
         self.assertLess(tunnel_ready, auth_start)
         self.assertIn("MONEY_STORAGE_AUTH_PROBE_EXITED_BEFORE_SUCCESS", shell)
 
