@@ -57,6 +57,17 @@ class SberkassaProbeSyntaxTests(unittest.TestCase):
         self.assertIn('parsed_live.netloc + parsed_live.path', source)
         self.assertNotIn("webSocketDebuggerUrl", source[source.index("if not item:"):source.index("continue", source.index("if not item:")) + len("continue")])
 
+    def test_profile_save_requires_dedicated_money_storage_auth_probe(self):
+        root = Path(__file__).resolve().parents[1]
+        source = (root / "scripts" / "keep_browser_and_tunnel_alive.sh").read_text(encoding="utf-8")
+        shared_gate = source.index('if [ "$AUTH_STATUS" = "ALL_THREE_TABS_AUTHENTICATED" ]')
+        dedicated_gate = source.index('MONEY_STORAGE_AUTH_STATUS="$(cat /tmp/money-storage-auth-status', shared_gate)
+        marker_gate = source.index('cp session-authenticated.txt shared-session-authenticated-tabs.txt', shared_gate)
+        self.assertLess(dedicated_gate, marker_gate)
+        self.assertIn('MONEY_STORAGE_AUTH_STATUS" != "MONEY_STORAGE_AUTHENTICATED"', source[shared_gate:marker_gate])
+        self.assertIn("MONEY_STORAGE_AUTH_CONFIRMATION_MISSING; profile save blocked", source[shared_gate:marker_gate])
+        self.assertIn("cat /tmp/money-storage-auth-only.log", source[shared_gate:marker_gate])
+
     def test_money_storage_eid_return_navigation_has_one_owner(self):
         root = Path(__file__).resolve().parents[1]
         source = (root / "scripts" / "shared_browser_auth_probe.py").read_text(encoding="utf-8")
