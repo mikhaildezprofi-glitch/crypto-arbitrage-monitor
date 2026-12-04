@@ -476,36 +476,36 @@ jobs:
     permissions:
       contents: read
     env:
-      CHROMIUM_PROFILE_PASSPHRASE: \${{ secrets.CHROMIUM_PROFILE_PASSPHRASE }}
+      CHROMIUM_PROFILE_PASSPHRASE: ${{ secrets.CHROMIUM_PROFILE_PASSPHRASE }}
     steps:
       - uses: actions/checkout@v5
         with:
-          ref: \${{ inputs.source_ref || github.ref }}
+          ref: ${{ inputs.source_ref || github.ref }}
 
       - name: Restore the exact encrypted Sberkassa profile cache
         uses: actions/cache/restore@v4
         with:
-          path: \${{ runner.temp }}/chromium-profile-sberkassa.gpg
-          key: \${{ runner.os }}-chromium-profile-sberkassa-\${{ github.ref_name }}-sberkassa-\${{ github.run_id }}-\${{ github.run_attempt }}
+          path: ${{ runner.temp }}/chromium-profile-sberkassa.gpg
+          key: ${{ runner.os }}-chromium-profile-sberkassa-${{ github.ref_name }}-sberkassa-${{ github.run_id }}-${{ github.run_attempt }}
 
       - name: Decrypt the saved profile
         shell: bash
         run: |
           set -euo pipefail
-          ARCHIVE="\${RUNNER_TEMP}/chromium-profile-sberkassa.gpg"
+          ARCHIVE="${RUNNER_TEMP}/chromium-profile-sberkassa.gpg"
           test -s "$ARCHIVE" || { echo "SBERKASSA_RESTORE_TEST=PROFILE_CACHE_MISSING"; exit 1; }
           test -n "$CHROMIUM_PROFILE_PASSPHRASE" || { echo "SBERKASSA_RESTORE_TEST=PASSPHRASE_MISSING"; exit 1; }
           mkdir -p /tmp/sberkassa-restored-profile
           exec 3<<<"$CHROMIUM_PROFILE_PASSPHRASE"
           gpg --batch --yes --pinentry-mode loopback --passphrase-fd 3 \
-            --output "\${RUNNER_TEMP}/sberkassa-profile.tar.gz" --decrypt "$ARCHIVE"
+            --output "${RUNNER_TEMP}/sberkassa-profile.tar.gz" --decrypt "$ARCHIVE"
           exec 3<&-
-          if tar -tzf "\${RUNNER_TEMP}/sberkassa-profile.tar.gz" | grep -Eq '(^/|(^|/)\.\.(/|$))'; then
+          if tar -tzf "${RUNNER_TEMP}/sberkassa-profile.tar.gz" | grep -Eq '(^/|(^|/)\.\.(/|$))'; then
             echo "SBERKASSA_RESTORE_TEST=UNSAFE_ARCHIVE"
             exit 1
           fi
-          tar -xzf "\${RUNNER_TEMP}/sberkassa-profile.tar.gz" -C /tmp/sberkassa-restored-profile
-          rm -f "\${RUNNER_TEMP}/sberkassa-profile.tar.gz"
+          tar -xzf "${RUNNER_TEMP}/sberkassa-profile.tar.gz" -C /tmp/sberkassa-restored-profile
+          rm -f "${RUNNER_TEMP}/sberkassa-profile.tar.gz"
           echo "SBERKASSA_RESTORE_TEST=DECRYPTED"
 
       - name: Install Chromium and isolated display
