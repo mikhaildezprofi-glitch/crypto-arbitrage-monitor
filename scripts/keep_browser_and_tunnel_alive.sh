@@ -452,9 +452,13 @@ elif [ "$TARGET" = "discovery_only" ]; then
 elif [ "$TARGET" = "money_storage" ] && [ "$INSPECT_CURRENCY_FORM" = "true" ]; then
   MONEY_STORAGE_FORM_INSPECTION=1 python3 "$BRIDGE_SCRIPT" >/tmp/eid-browser.log 2>&1 &
 elif [ "$TARGET" = "sberkassa" ] && [ "$COLLECTION_EVENT_NAME" = "push" ]; then
-  # Push-triggered test uses the previously saved session only. If it
-  # expired, fail closed instead of waiting for a manual login.
-  SBERKASSA_NONINTERACTIVE=1 python3 "$BRIDGE_SCRIPT" >/tmp/eid-browser.log 2>&1 &
+  # Push-triggered test uses the restored session only. The bridge stops
+  # after the natural API-response auth gate; collection is a later phase.
+  SBERKASSA_NONINTERACTIVE=1 SBERKASSA_AUTH_ONLY=1 python3 "$BRIDGE_SCRIPT" >/tmp/eid-browser.log 2>&1 &
+elif [ "$TARGET" = "sberkassa" ]; then
+  # First phase: manual E-ID (if needed), then require a natural API response.
+  # Chromium is closed before the workflow encrypts and saves the profile.
+  SBERKASSA_AUTH_ONLY=1 python3 "$BRIDGE_SCRIPT" >/tmp/eid-browser.log 2>&1 &
 else
   # Default Money Storage mode is the original authenticated, read-only
   # quote capture. Access-only diagnostics require an explicit input.
@@ -857,6 +861,12 @@ for i in $(seq 1 900); do
   if [ "$TARGET" != "all" ] && { [ "$STATUS" = "MONEY_STORAGE_RETURNED" ] || [ "$STATUS" = "MONEY_STORAGE_SESSION_CANDIDATE" ]; }; then
     echo "Money Storage profile handoff milestone completed: $STATUS"
     grep -E '^(EID_STATE=|CLOUDFLARE_STATE=|NAV=|PAGE_DIAG deals_form=|PAGE_REQUEST |FORM_INSPECTION_READY|MONEY_STORAGE_RETURNED |MONEY_STORAGE_SESSION_CANDIDATE )' /tmp/eid-browser.log | tail -n 120 || true
+    exit 0
+  fi
+  if [ "$TARGET" = "sberkassa" ] && [ "$STATUS" = "SBERKASSA_AUTHENTICATED" ]; then
+    echo "SBERKASSA_NETWORK_AUTH_GATE=PASSED"
+    echo "SBERKASSA_PROFILE_READY_FOR_SAVE=YES"
+    grep -E '^(SBERKASSA_API_|SBERKASSA_EID_|SBERKASSA_PROFILE_SAVE_|SBERKASSA_TOP_LEVEL_NAVIGATION=)' /tmp/eid-browser.log | tail -n 100 || true
     exit 0
   fi
   if [ "$TARGET" != "all" ] && { [ "$STATUS" = "OFFERS_READ_OK" ] || [ "$STATUS" = "SBERKASSA_CAPTURE_COMPLETE" ] || [ "$STATUS" = "SBERKASSA_EXCHANGE_INSPECTION_COMPLETE" ]; }; then
