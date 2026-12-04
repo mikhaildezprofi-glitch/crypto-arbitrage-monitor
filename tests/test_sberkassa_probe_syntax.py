@@ -105,7 +105,13 @@ class SberkassaProbeSyntaxTests(unittest.TestCase):
         self.assertIn("python3 scripts/money_storage_auth_only.py", shell)
         self.assertNotIn("MONEY_STORAGE_AUTH_ONLY=1 MONEY_STORAGE_STATUS_FILE=/tmp/money-storage-auth-status python3 scripts/money_storage_chromium_bridge.py", shell)
         self.assertIn("classify_money_storage_route", shared)
-        self.assertIn("MONEY_STORAGE_RESTORED_PROFILE_ROUTE_STABLE", shared)
+        self.assertIn("MONEY_STORAGE_RESTORED_PROFILE_HTTP_CONFIRMED", shared)
+        self.assertIn("Network.responseReceived", auth)
+        self.assertIn("Network.enable", auth)
+        self.assertIn("MONEY_STORAGE_SESSION_REJECTED_HTTP_", auth)
+        self.assertIn("response_status in (200, 304)", auth)
+        self.assertNotIn("MONEY_STORAGE_RESTORED_PROFILE_ROUTE_STABLE", auth)
+        self.assertNotIn("MONEY_STORAGE_RESTORED_PROFILE_ROUTE_STABLE", shell)
 
     def test_money_storage_eid_return_navigation_has_one_owner(self):
         root = Path(__file__).resolve().parents[1]
