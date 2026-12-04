@@ -19,7 +19,7 @@ import websocket
 
 DEBUG_ENDPOINT = "http://127.0.0.1:9222/json/list"
 STATUS_FILE = Path(os.environ.get("SBERKASSA_AUTH_STATUS_FILE", "/tmp/sberkassa-auth-status"))
-TARGET_URL = "https://sberkassa.site/exchange"
+TARGET_URL = "https://sberkassa.site/deals#tab-3"
 AUTH_TIMEOUT_SECONDS = int(os.environ.get("SBERKASSA_AUTH_TIMEOUT_SECONDS", "600"))
 RESTORED_PROFILE = os.environ.get("CHROMIUM_PROFILE_RESTORED", "0") == "1"
 RESTORED_STABLE_SECONDS = 12
@@ -114,7 +114,7 @@ def is_sberkassa_protected_route(url: str) -> bool:
     return (
         parsed.scheme in ("https", "http")
         and parsed.hostname == "sberkassa.site"
-        and parsed.path.rstrip("/") == "/exchange"
+        and parsed.path.rstrip("/") == "/deals"
     )
 
 
