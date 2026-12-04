@@ -31,15 +31,19 @@ class SberkassaProbeSyntaxTests(unittest.TestCase):
         self.assertNotIn("caches.open", auth)
 
 
-    def test_sberkassa_deals_run_starts_on_exchange_then_navigates_to_deals(self):
+    def test_sberkassa_deals_run_opens_deals_directly(self):
         root = Path(__file__).resolve().parents[1]
         shell = (root / "scripts" / "keep_browser_and_tunnel_alive.sh").read_text(encoding="utf-8")
+        auth = (root / "scripts" / "sberkassa_auth_only.py").read_text(encoding="utf-8")
         wrapper = (root / "scripts" / "sberkassa_auth_and_collect.py").read_text(encoding="utf-8")
-        self.assertIn('CHROMIUM_START_URL="https://sberkassa.site/exchange"', shell)
-        self.assertIn("navigate_authenticated_tab_to_deals()", wrapper)
-        self.assertIn('Page.navigate', wrapper)
-        self.assertIn('https://sberkassa.site/deals#tab-3', wrapper)
-        self.assertIn("SBERKASSA_AUTHENTICATED_TAB_NAVIGATED_TO_DEALS=YES", wrapper)
+        self.assertIn('CHROMIUM_START_URL="https://sberkassa.site/deals#tab-3"', shell)
+        self.assertIn('TARGET_URL = "https://sberkassa.site/deals#tab-3"', auth)
+        self.assertIn('parsed.path.rstrip("/") == "/deals"', auth)
+        self.assertIn("bind_auth_probe_to_deals_tab()", wrapper)
+        self.assertNotIn("sberkassa.site/exchange", shell)
+        self.assertNotIn("sberkassa.site/exchange", auth)
+        self.assertNotIn("navigate_authenticated_tab_to_deals", wrapper)
+        self.assertNotIn("Page.navigate", wrapper)
         self.assertNotIn("Runtime.evaluate", wrapper)
         self.assertNotIn("indexedDB", wrapper)
         self.assertNotIn("caches.open", wrapper)
