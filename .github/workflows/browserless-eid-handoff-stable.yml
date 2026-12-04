@@ -74,6 +74,13 @@ jobs:
             exit 1
           fi
 
+      - name: Record runner egress IP for session-binding diagnosis
+        shell: bash
+        run: |
+          set -euo pipefail
+          PUBLIC_EGRESS_IP="$(curl -fsS --connect-timeout 5 --max-time 10 https://api.ipify.org || echo unavailable)"
+          echo "RUNNER_PUBLIC_EGRESS_IP=$PUBLIC_EGRESS_IP"
+
       - name: Restore encrypted Chromium profile cache
         uses: actions/cache/restore@v4
         with:
@@ -289,6 +296,13 @@ jobs:
       CHROMIUM_PROFILE_PASSPHRASE: ${{ secrets.CHROMIUM_PROFILE_PASSPHRASE }}
     steps:
       - uses: actions/checkout@v5
+
+      - name: Record runner egress IP for session-binding diagnosis
+        shell: bash
+        run: |
+          set -euo pipefail
+          PUBLIC_EGRESS_IP="$(curl -fsS --connect-timeout 5 --max-time 10 https://api.ipify.org || echo unavailable)"
+          echo "RUNNER_PUBLIC_EGRESS_IP=$PUBLIC_EGRESS_IP"
 
       - name: Restore the encrypted profile saved by the interactive job
         uses: actions/cache/restore@v4
