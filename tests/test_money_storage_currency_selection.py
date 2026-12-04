@@ -10,8 +10,11 @@ class MoneyStorageCurrencySelectionTests(unittest.TestCase):
         source = path.read_text(encoding="utf-8")
         ast.parse(source, filename=str(path))
 
-        self.assertIn('("select_from","ECR")', source)
-        self.assertIn('("select_to","USDT")', source)
+        self.assertIn('(\"LEFT\", left_field, \"ECR\")', source)
+        self.assertIn('(\"RIGHT\", right_field, \"USDT\")', source)
+        self.assertIn('EXPECTED_TWO_VISIBLE_FIELDS', source)
+        self.assertIn('FIELD_GEOMETRY_AMBIGUOUS', source)
+        self.assertIn('sort((a,b) => a.x-b.x)', source)
         self.assertIn('Input.dispatchMouseEvent', source)
         self.assertIn('CURRENCY_LIST_NOT_OPENED', source)
         self.assertIn('REQUIRED_CURRENCY_NOT_FOUND', source)
@@ -30,7 +33,8 @@ class MoneyStorageCurrencySelectionTests(unittest.TestCase):
         root = Path(__file__).resolve().parents[1]
         source = (root / "scripts" / "money_storage_chromium_bridge.py").read_text(encoding="utf-8")
         self.assertIn("Money Storage currency selection failed closed", source)
-        self.assertIn("CURRENCY_FIELD_NOT_UNIQUE", source)
+        self.assertIn("EXPECTED_TWO_VISIBLE_FIELDS", source)
+        self.assertIn("FIELD_GEOMETRY_AMBIGUOUS", source)
         self.assertIn("CURRENCY_LIST_NOT_OPENED", source)
         self.assertIn("REQUIRED_CURRENCY_NOT_FOUND", source)
         self.assertIn("AMBIGUOUS_CURRENCY_OPTION", source)
