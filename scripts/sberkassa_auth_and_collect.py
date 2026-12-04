@@ -17,11 +17,11 @@ WORKFLOW_STATUS = Path("/tmp/eid-auth-status")
 TARGETS_FILE = Path("/tmp/shared-browser-targets.json")
 
 
-def bind_auth_probe_to_deals_tab() -> None:
+def bind_auth_probe_to_exchange_tab() -> None:
     """Keep the preserved probe attached to the known deals tab in shared Chromium."""
     original_page_targets = auth_only.page_targets
 
-    def page_targets_for_deals_tab() -> list[dict]:
+    def page_targets_for_exchange_tab() -> list[dict]:
         items = original_page_targets()
         try:
             target_map = json.loads(TARGETS_FILE.read_text(encoding="utf-8"))
@@ -30,11 +30,11 @@ def bind_auth_probe_to_deals_tab() -> None:
             expected_id = ""
         return [item for item in items if str(item.get("id", "")) == expected_id] if expected_id else items
 
-    auth_only.page_targets = page_targets_for_deals_tab
+    auth_only.page_targets = page_targets_for_exchange_tab
 
 
 def main() -> int:
-    bind_auth_probe_to_deals_tab()
+    bind_auth_probe_to_exchange_tab()
     print("SBERKASSA_PIPELINE_STEP=AUTH_ONLY_START", flush=True)
     auth_result = auth_only.main()
     if auth_result != 0:
