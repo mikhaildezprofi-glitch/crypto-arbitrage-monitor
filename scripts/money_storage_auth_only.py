@@ -218,10 +218,10 @@ def main() -> int:
                             if status:
                                 STATUS_FILE.write_text(status, encoding="utf-8")
                                 Path("money_storage-profile-ready.txt").write_text(
-                                    status + "\\n", encoding="utf-8"
+                                    status + "\n", encoding="utf-8"
                                 )
                                 Path("session-authenticated.txt").write_text(
-                                    "money_storage\\n", encoding="utf-8"
+                                    "money_storage\n", encoding="utf-8"
                                 )
                                 print("MONEY_STORAGE_DOCUMENT_ACCESS_CONFIRMED=YES", flush=True)
                                 print("MONEY_STORAGE_DOCUMENT_HTTP_STATUS=" + str(response_status), flush=True)
