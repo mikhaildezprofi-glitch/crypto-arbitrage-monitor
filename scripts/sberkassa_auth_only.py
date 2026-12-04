@@ -165,7 +165,7 @@ def main() -> int:
                         print("SBERKASSA_POST_EID_RETURN_TO_EXCHANGE=STARTED", flush=True)
                     continue
 
-                if eid_seen and is_sberkassa_deals(observer.current_url):
+                if eid_seen and is_sberkassa_protected_route(observer.current_url):
                     STATUS_FILE.write_text("SBERKASSA_AUTHENTICATED", encoding="utf-8")
                     Path("sberkassa-profile-ready.txt").write_text(
                         "SBERKASSA_AUTHENTICATED\n", encoding="utf-8"
@@ -180,7 +180,7 @@ def main() -> int:
                 # On later runs, the encrypted profile should bypass E-ID.
                 # A stable return to the protected route is the URL-only
                 # reuse check; no page content or storage is inspected.
-                if RESTORED_PROFILE and is_sberkassa_deals(observer.current_url):
+                if RESTORED_PROFILE and is_sberkassa_protected_route(observer.current_url):
                     if stable_since is None:
                         stable_since = time.monotonic()
                     elif time.monotonic() - stable_since >= RESTORED_STABLE_SECONDS:
