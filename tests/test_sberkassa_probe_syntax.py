@@ -66,6 +66,16 @@ class SberkassaProbeSyntaxTests(unittest.TestCase):
         self.assertIn("-auth_only-${{ github.run_id }}-${{ github.run_attempt }}", job)
         self.assertNotIn("if: inputs.target == 'money_storage'", job)
 
+    def test_money_storage_session_cookies_are_restored_across_chromium_restart(self):
+        root = Path(__file__).resolve().parents[1]
+        shell = (root / "scripts" / "keep_browser_and_tunnel_alive.sh").read_text(encoding="utf-8")
+        workflow = (root / ".github" / "workflows" / "browserless-eid-handoff-stable.yml").read_text(encoding="utf-8")
+        self.assertIn('RESTORING_PREVIOUS_BROWSER_SESSION=YES', shell)
+        self.assertIn('${CHROMIUM_PROFILE_RESTORED:+--restore-last-session}', shell)
+        verification = workflow.split("  verify-restored-money-storage-session:", 1)[1]
+        self.assertIn("--restore-last-session", verification)
+        self.assertIn("CHROMIUM_PROFILE_RESTORED", shell)
+
     def test_profile_save_requires_dedicated_money_storage_auth_probe(self):
         root = Path(__file__).resolve().parents[1]
         source = (root / "scripts" / "keep_browser_and_tunnel_alive.sh").read_text(encoding="utf-8")
