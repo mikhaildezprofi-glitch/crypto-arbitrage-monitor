@@ -74,6 +74,7 @@ class SberkassaProbeSyntaxTests(unittest.TestCase):
         self.assertIn('${CHROMIUM_PROFILE_RESTORED:+--restore-last-session}', shell)
         verification = workflow.split("  verify-restored-money-storage-session:", 1)[1]
         self.assertIn("--restore-last-session", verification)
+        self.assertNotIn('"https://storage.money/deals#tab-3"', verification)
         self.assertIn("CHROMIUM_PROFILE_RESTORED", shell)
 
     def test_profile_save_requires_dedicated_money_storage_auth_probe(self):
