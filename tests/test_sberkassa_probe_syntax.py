@@ -31,6 +31,19 @@ class SberkassaProbeSyntaxTests(unittest.TestCase):
         self.assertNotIn("caches.open", auth)
 
 
+    def test_sberkassa_deals_run_starts_on_exchange_then_navigates_to_deals(self):
+        root = Path(__file__).resolve().parents[1]
+        shell = (root / "scripts" / "keep_browser_and_tunnel_alive.sh").read_text(encoding="utf-8")
+        wrapper = (root / "scripts" / "sberkassa_auth_and_collect.py").read_text(encoding="utf-8")
+        self.assertIn('CHROMIUM_START_URL="https://sberkassa.site/exchange"', shell)
+        self.assertIn("navigate_authenticated_tab_to_deals()", wrapper)
+        self.assertIn('Page.navigate', wrapper)
+        self.assertIn('https://sberkassa.site/deals#tab-3', wrapper)
+        self.assertIn("SBERKASSA_AUTHENTICATED_TAB_NAVIGATED_TO_DEALS=YES", wrapper)
+        self.assertNotIn("Runtime.evaluate", wrapper)
+        self.assertNotIn("indexedDB", wrapper)
+        self.assertNotIn("caches.open", wrapper)
+
     def test_manual_auth_timeout_starts_after_tunnel_and_is_ten_minutes(self):
         root = Path(__file__).resolve().parents[1]
         shell = (root / "scripts" / "keep_browser_and_tunnel_alive.sh").read_text(encoding="utf-8")
