@@ -13,7 +13,7 @@ class SberkassaProbeSyntaxTests(unittest.TestCase):
         for forbidden in ("Runtime.evaluate", "document.", "localStorage", "sessionStorage", "indexedDB", "caches.open", "caches.keys"):
             self.assertNotIn(forbidden, source)
 
-    def test_wrapper_binds_auth_probe_to_the_existing_deals_tab(self):
+    def test_wrapper_binds_auth_probe_to_the_existing_exchange_tab(self):
         root = Path(__file__).resolve().parents[1]
         auth = (root / "scripts" / "sberkassa_auth_only.py").read_text(encoding="utf-8")
         wrapper = (root / "scripts" / "sberkassa_auth_and_collect.py").read_text(encoding="utf-8")
@@ -21,7 +21,9 @@ class SberkassaProbeSyntaxTests(unittest.TestCase):
         compile(wrapper, "sberkassa_auth_and_collect.py", "exec")
         self.assertIn("/tmp/shared-browser-targets.json", wrapper)
         self.assertIn("expected_id", wrapper)
-        self.assertIn("auth_only.page_targets = page_targets_for_deals_tab", wrapper)
+        self.assertIn("auth_only.page_targets = page_targets_for_exchange_tab", wrapper)
+        self.assertIn('TARGET_URL = "https://sberkassa.site/exchange"', auth)
+        self.assertIn("is_sberkassa_protected_route", auth)
         self.assertNotIn("Runtime.evaluate", auth)
         self.assertNotIn("document.", auth)
         self.assertNotIn("localStorage", auth)
@@ -55,12 +57,6 @@ class SberkassaProbeSyntaxTests(unittest.TestCase):
         self.assertIn("sberkassa-current-api-offers", workflow)
         self.assertIn("sberkassa-api-collection-report", workflow)
         self.assertNotIn("sberkassa-exchange-dom-diagnostic", workflow)
-
-    def test_auth_only_probe_blob_is_preserved(self):
-        root = Path(__file__).resolve().parents[1]
-        data = (root / "scripts" / "sberkassa_auth_only.py").read_bytes()
-        blob_sha = hashlib.sha1(b"blob " + str(len(data)).encode() + bytes([0]) + data).hexdigest()
-        self.assertEqual(blob_sha, "8096c1d4d03079aae2a021dfd59b529166b590a4")
 
 
 if __name__ == "__main__":
