@@ -48,7 +48,7 @@ class MoneyStorageBridgeFallbackTests(unittest.TestCase):
         source = (root / "scripts" / "money_storage_chromium_bridge.py").read_text(encoding="utf-8")
         ast.parse(source)
         self.assertIn('NONINTERACTIVE = os.environ.get("MONEY_STORAGE_NONINTERACTIVE") == "1"', source)
-        self.assertIn("DEADLINE_SECONDS = 180 if SESSION_CHECK or NONINTERACTIVE else 1800", source)
+        self.assertIn("DEADLINE_SECONDS = 600 if MONEY_STORAGE_AUTH_ONLY else (180 if SESSION_CHECK or NONINTERACTIVE else 1800)", source)
         self.assertIn("if SESSION_CHECK or NONINTERACTIVE:", source)
         self.assertIn("not NONINTERACTIVE", source)
         self.assertIn("AUTH_REQUIRED", source)
@@ -134,7 +134,7 @@ class MoneyStorageBridgeFallbackTests(unittest.TestCase):
         self.assertIn('source == "ECR" and target == "USDT"', source)
         self.assertIn('STATUS_FILE.write_text("FORM_INSPECTION_COMPLETE"', source)
         self.assertIn("if RETURN_ONLY or SESSION_CHECK or FORM_INSPECTION or MONEY_STORAGE_AUTH_ONLY:", source)
-        self.assertIn("if not SESSION_CHECK and not RETURN_ONLY and not FORM_INSPECTION:", source)
+        self.assertIn("if not SESSION_CHECK and not RETURN_ONLY and not FORM_INSPECTION and not MONEY_STORAGE_AUTH_ONLY:", source)
 
 
     def test_bridge_uses_only_the_official_visible_eid_login_link(self):
