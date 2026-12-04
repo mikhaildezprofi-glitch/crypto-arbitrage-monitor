@@ -18,7 +18,7 @@ TARGETS_FILE = Path("/tmp/shared-browser-targets.json")
 
 
 def bind_auth_probe_to_exchange_tab() -> None:
-    """Keep the preserved probe attached to the known deals tab in shared Chromium."""
+    """Attach the E-ID observer to the exchange tab that initiates the Sberkassa handoff."""
     original_page_targets = auth_only.page_targets
 
     def page_targets_for_exchange_tab() -> list[dict]:
