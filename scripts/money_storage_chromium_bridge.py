@@ -43,7 +43,8 @@ SESSION_CHECK = os.environ.get("MONEY_STORAGE_SESSION_CHECK") == "1"
 NONINTERACTIVE = os.environ.get("MONEY_STORAGE_NONINTERACTIVE") == "1"
 RETURN_ONLY = os.environ.get("MONEY_STORAGE_RETURN_ONLY") == "1"
 FORM_INSPECTION = os.environ.get("MONEY_STORAGE_FORM_INSPECTION") == "1"
-DEADLINE_SECONDS = 180 if SESSION_CHECK or NONINTERACTIVE else 1800
+MONEY_STORAGE_AUTH_ONLY = os.environ.get("MONEY_STORAGE_AUTH_ONLY") == "1"
+DEADLINE_SECONDS = 600 if MONEY_STORAGE_AUTH_ONLY else (180 if SESSION_CHECK or NONINTERACTIVE else 1800)
 
 
 def safe_location(value: str) -> str:
@@ -423,7 +424,7 @@ def main() -> int:
         cdp.command("Network.enable")
         # Capture the offers JSON from the page's own authenticated fetch. The
         # response is cloned asynchronously; the original response is untouched.
-        if not SESSION_CHECK and not RETURN_ONLY and not FORM_INSPECTION:
+        if not SESSION_CHECK and not RETURN_ONLY and not FORM_INSPECTION and not MONEY_STORAGE_AUTH_ONLY:
             cdp.command(
                 "Page.addScriptToEvaluateOnNewDocument",
                 {
@@ -781,6 +782,25 @@ def main() -> int:
                         summary.write("- No offers API, quote values, or freshness data were read.\\n")
                     return 0
 
+            if MONEY_STORAGE_AUTH_ONLY and host == "storage.money" and storage_page == "deals":
+                document_status = (
+                    cdp.storage_document_status
+                    if cdp.storage_document_path == parsed.path else None
+                )
+                if is_money_storage_authenticated_offers_page(
+                    current_url, status=document_status, title=title, body=body
+                ):
+                    STATUS_FILE.write_text("MONEY_STORAGE_AUTHENTICATED", encoding="utf-8")
+                    profile_ready = Path(os.environ["GITHUB_WORKSPACE"]) / "money-storage-profile-ready.txt"
+                    profile_ready.write_text("profile_ready\\n", encoding="utf-8")
+                    print("MONEY_STORAGE_AUTHENTICATED route=storage.money/deals document_http=200", flush=True)
+                    with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as summary:
+                        summary.write("\\n## Money Storage interactive authentication check\\n")
+                        summary.write("- The manually operated E-ID flow returned to the protected /deals page.\\n")
+                        summary.write("- The protected document returned HTTP 200 without a login/session-expired marker.\\n")
+                        summary.write("- No offers API, quote values, or freshness data were read.\\n")
+                    return 0
+
             if now - last_diag >= 20:
                 last_diag = now
                 challenge = any(
@@ -830,7 +850,7 @@ def main() -> int:
             # Access-only phases must never fall through to the legacy quote reader.
             # A page that fails the access predicate is a failed/unknown check, not
             # permission to read the offers API.
-            if RETURN_ONLY or SESSION_CHECK or FORM_INSPECTION:
+            if RETURN_ONLY or SESSION_CHECK or FORM_INSPECTION or MONEY_STORAGE_AUTH_ONLY:
                 time.sleep(2)
                 continue
 
