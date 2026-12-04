@@ -173,7 +173,7 @@ class SberkassaProbeSyntaxTests(unittest.TestCase):
         self.assertNotIn("sberkassa-current-offers.json", encryption)
         self.assertIn('auth_status=status', collector)
         self.assertIn('http_status=status', collector)
-        self.assertNotIn('status=status)', collector)
+        self.assertNotIn(', status=status)', collector)
 
     def test_api_artifacts_are_published_by_the_browser_job_only(self):
         root = Path(__file__).resolve().parents[1]
