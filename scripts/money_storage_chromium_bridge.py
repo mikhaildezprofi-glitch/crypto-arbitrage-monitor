@@ -4,8 +4,9 @@ Normal mode observes the page's own authenticated offers request and validates
 the captured response. Return-only, form-inspection, and isolated session-check
 modes remain explicit access-diagnostic modes.
 
-It does not automate clicks, solve challenges, export cookies, or persist
-browser credentials.
+It does not automate sign-in clicks or solve challenges. Currency filters are
+selected only through their visible page controls. It does not export cookies
+or persist browser credentials.
 """
 from __future__ import annotations
 
