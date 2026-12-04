@@ -19,6 +19,7 @@ import websocket
 
 DEBUG_ENDPOINT = "http://127.0.0.1:9222/json/list"
 STATUS_FILE = Path(os.environ.get("MONEY_STORAGE_AUTH_STATUS_FILE", "/tmp/money-storage-auth-status"))
+TARGETS_FILE = Path(os.environ.get("SHARED_AUTH_TARGETS_FILE", "/tmp/shared-browser-targets.json"))
 TARGET_URL = "https://storage.money/deals"
 AUTH_TIMEOUT_SECONDS = int(os.environ.get("MONEY_STORAGE_AUTH_TIMEOUT_SECONDS", "600"))
 RESTORED_PROFILE = os.environ.get("CHROMIUM_PROFILE_RESTORED", "0") == "1"
@@ -39,6 +40,13 @@ def page_targets() -> list[dict]:
             or urlparse(str(item.get("url", ""))).hostname == "e-id.cards"
         )
     ]
+    try:
+        target_map = json.loads(TARGETS_FILE.read_text(encoding="utf-8"))
+        expected_id = str(target_map.get(TARGET_URL, ""))
+    except (OSError, json.JSONDecodeError):
+        expected_id = ""
+    if expected_id:
+        eligible = [item for item in eligible if str(item.get("id", "")) == expected_id]
     # If the E-ID handoff has already started, attach to that tab first.
     return sorted(
         eligible,
