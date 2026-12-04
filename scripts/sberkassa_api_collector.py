@@ -14,7 +14,7 @@ import urllib.request
 from datetime import datetime, timedelta, timezone
 from decimal import Decimal, InvalidOperation
 from pathlib import Path
-from urllib.parse import urlparse
+from urllib.parse import parse_qs, urlparse
 
 
 DEBUG_ENDPOINT = "http://127.0.0.1:9222/json/list"
@@ -230,6 +230,7 @@ def page_targets() -> list[dict]:
         if item.get("type") == "page"
         and item.get("webSocketDebuggerUrl")
         and urlparse(str(item.get("url", ""))).hostname == API_HOST
+        and urlparse(str(item.get("url", ""))).path.rstrip("/") == "/deals"
     ]
 
 
@@ -284,16 +285,27 @@ class ApiObserver:
             parsed = urlparse(str(request.get("url", "")))
             if parsed.hostname == API_HOST and parsed.path.endswith(API_PATH_SUFFIX):
                 request_id = str(params.get("requestId", ""))
+                request_method = str(request.get("method", "UNKNOWN")).upper()
+                query = parse_qs(parsed.query, keep_blank_values=True)
+                source = query.get("from", [""])[0].upper()
+                target = query.get("to", [""])[0].upper()
+                if request_method != "GET":
+                    raise CollectionError("Запрос Sberkassa API должен использовать GET.")
+                if source != "ERUB" or target != "RUB":
+                    raise CollectionError("Естественный API-запрос имеет неверное направление: требуется ERUB -> RUB.")
                 self.requests[request_id] = {
-                    "method": str(request.get("method", "UNKNOWN")).upper(),
+                    "method": request_method,
                     "path": parsed.path,
+                    "from": source,
+                    "to": target,
                 }
                 self.reporter.log(
                     "api_request_seen",
                     "OK",
-                    "Обнаружен естественный запрос страницы к API.",
-                    method=self.requests[request_id]["method"],
+                    "Обнаружен естественный GET-запрос страницы к API.",
+                    method=request_method,
                     path=parsed.path,
+                    direction="ERUB->RUB",
                 )
         elif method == "Network.responseReceived":
             request_id = str(params.get("requestId", ""))
@@ -313,7 +325,7 @@ class ApiObserver:
                 "api_response_received",
                 "OK" if 200 <= status < 300 else "ERROR",
                 "Получен ответ API.",
-                status=status,
+                http_status=status,
                 content_type=mime.split(";", 1)[0],
             )
             if not 200 <= status < 300:
@@ -353,11 +365,7 @@ def main() -> int:
     reporter = StepReporter()
     observer = None
     try:
-        reporter.log("authorization_check", "START", "Проверка результата отдельного auth-only скрипта.")
-        status = AUTH_STATUS_FILE.read_text(encoding="utf-8").strip() if AUTH_STATUS_FILE.exists() else ""
-        if status not in {"SBERKASSA_AUTHENTICATED", "SBERKASSA_RESTORED_PROFILE_ROUTE_STABLE"}:
-            raise CollectionError("Авторизация не подтверждена auth-only скриптом: %s." % (status or "status file missing"))
-        reporter.log("authorization_check", "OK", "Авторизация подтверждена; auth-only файл не изменяется.", status=status)
+        reporter.log("authorization_check", "START", "Авторизация будет подтверждена только фактическим естественным ответом API.")
 
         reporter.log("chromium_attach", "START", "Подключение к уже запущенному Chromium через CDP.")
         deadline = time.monotonic() + 30
@@ -379,7 +387,7 @@ def main() -> int:
         reporter.log("network_observation_enable", "START", "Включение наблюдения только за сетевыми событиями CDP.")
         observer.command("Network.enable", {"maxTotalBufferSize": 10_000_000, "maxResourceBufferSize": MAX_RESPONSE_BYTES})
         observer.command("Page.enable")
-        reporter.log("network_observation_enable", "OK", "Network и Page CDP domains включены; DOM и browser storage не читаются.")
+        reporter.log("network_observation_enable", "OK", "Включены только Network и Page; запросы не блокируются и не воспроизводятся.")
 
         reporter.log("deals_page_navigation", "START", "Открытие выбранной вкладки «Всем предлагают» для естественного API-запроса.")
         observer.command("Page.navigate", {"url": TARGET_URL})
@@ -419,7 +427,17 @@ def main() -> int:
                     "schema_version": 1,
                     "source": "sberkassa.site",
                     "page": "/deals#tab-3",
+                    "read_only": True,
+                    "request": {
+                        "method": "GET",
+                        "path": API_PATH_SUFFIX,
+                        "from": "ERUB",
+                        "to": "RUB",
+                        "status": observer.api_status,
+                    },
                     "collected_at_utc": datetime.now(timezone.utc).isoformat(),
+                    "data_fields_used": ["back_rate", "create_time"],
+                    "data_fields_not_used_or_saved": ["rate"],
                     **result,
                 },
                 ensure_ascii=False,

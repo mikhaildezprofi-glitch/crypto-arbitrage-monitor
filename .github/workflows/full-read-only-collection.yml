@@ -1,32 +1,26 @@
-name: Full read-only five-source collection (one shared Chromium, three tabs)
+name: Full read-only five-source collection (blocked pending exchange API)
 
 on:
   workflow_dispatch:
-    inputs:
-      target:
-        description: "Select the collection target"
-        required: true
-        type: choice
-        options:
-          - all
-        default: all
-      inspect_currency_form:
-        description: "Inspect the currency form (kept false for the integrated run)"
-        required: true
-        type: boolean
-        default: false
 
 permissions:
   contents: read
-  actions: read
 
 jobs:
-  bootstrap-notice:
-    if: github.ref == 'refs/heads/main'
+  preflight:
     runs-on: ubuntu-24.04
+    timeout-minutes: 2
     steps:
-      - name: Explain the bootstrap workflow
+      - name: Explain why full collection is blocked
+        shell: bash
         run: |
-          echo "This default-branch workflow is only a dispatch bootstrap."
-          echo "Select feat/integrated-arbitrage-automation-20261123 in the Run workflow branch selector."
-          echo "The experimental branch contains the actual read-only collection workflow."
+          {
+            echo '## Full five-source collection is currently blocked'
+            echo ''
+            echo 'The Sberkassa RUB -> USDT exchange leg has no validated network-only API schema or independent successful-refresh freshness signal yet.'
+            echo 'The legacy DOM/storage diagnostic was retired and is not allowed to provide a quote.'
+            echo ''
+            echo 'Verified sources available for the four-source test: Money Storage, Sberkassa ERUB -> RUB API, BlackBit, and Winance.'
+            echo 'No browser session, collector, or financial action was started by this workflow.'
+          } >> "$GITHUB_STEP_SUMMARY"
+          echo 'FULL_COLLECTION_BLOCKED=EXCHANGE_API_SCHEMA_NOT_VALIDATED'

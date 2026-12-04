@@ -1,0 +1,24 @@
+name: Sberkassa RUB to USDT API discovery (blocked pending network-only schema)
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  preflight:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 2
+    steps:
+      - name: Explain the safe discovery boundary
+        shell: bash
+        run: |
+          {
+            echo '## Sberkassa exchange API discovery is not ready'
+            echo ''
+            echo 'The previous DOM/browser-storage probe has been retired.'
+            echo 'The next implementation must observe page-originated network requests only, identify a successful refresh signal, and validate freshness independently.'
+            echo 'No Chromium session, DOM inspection, browser-storage inspection, or quote collection was started.'
+          } >> "$GITHUB_STEP_SUMMARY"
+          echo 'SBERKASSA_EXCHANGE_DISCOVERY_BLOCKED=NETWORK_ONLY_API_SCHEMA_REQUIRED'
