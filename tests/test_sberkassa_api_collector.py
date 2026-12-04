@@ -83,11 +83,13 @@ class SberkassaApiCollectorSafetyTests(unittest.TestCase):
             __import__('pathlib').Path(__file__).resolve().parents[1]
             / 'scripts' / 'sberkassa_api_collector.py'
         ).read_text(encoding='utf-8')
-        self.assertIn('Fetch.enable', source)
-        self.assertIn('Fetch.requestPaused', source)
-        self.assertIn('Fetch.failRequest', source)
+        self.assertNotIn('Fetch.enable', source)
+        self.assertNotIn('Fetch.requestPaused', source)
+        self.assertNotIn('Fetch.failRequest', source)
         self.assertIn('request_method != "GET"', source)
         self.assertIn('source != "ERUB" or target != "RUB"', source)
+        self.assertIn('Network.requestWillBeSent', source)
+        self.assertIn('Network.responseReceived', source)
         self.assertIn('Network.getResponseBody', source)
         self.assertNotIn('Runtime.evaluate', source)
         self.assertNotIn('indexedDB', source)
