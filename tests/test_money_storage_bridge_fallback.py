@@ -27,15 +27,15 @@ class MoneyStorageBridgeFallbackTests(unittest.TestCase):
         root = Path(__file__).resolve().parents[1]
         source = (root / "scripts" / "money_storage_chromium_bridge.py").read_text(encoding="utf-8")
         self.assertIn('SESSION_CHECK = os.environ.get("MONEY_STORAGE_SESSION_CHECK") == "1"', source)
-        self.assertIn("DEADLINE_SECONDS = 180 if SESSION_CHECK or NONINTERACTIVE else 1800", source)
+        self.assertIn("DEADLINE_SECONDS = 600 if MONEY_STORAGE_AUTH_ONLY else (180 if SESSION_CHECK or NONINTERACTIVE else 1800)", source)
         self.assertIn('STATUS_FILE.write_text("AUTH_REQUIRED"', source)
         self.assertIn('final_status = "SESSION_CHECK_TIMEOUT" if SESSION_CHECK else ("AUTH_REQUIRED" if NONINTERACTIVE else "MONEY_STORAGE_RETURN_TIMEOUT")', source)
 
     def test_access_only_modes_never_fall_through_to_quote_reader(self):
         root = Path(__file__).resolve().parents[1]
         source = (root / "scripts" / "money_storage_chromium_bridge.py").read_text(encoding="utf-8")
-        guard = source.index("if RETURN_ONLY or SESSION_CHECK or FORM_INSPECTION:")
-        capture_guard = source.index("if not SESSION_CHECK and not RETURN_ONLY and not FORM_INSPECTION:")
+        guard = source.index("if RETURN_ONLY or SESSION_CHECK or FORM_INSPECTION or MONEY_STORAGE_AUTH_ONLY:")
+        capture_guard = source.index("if not SESSION_CHECK and not RETURN_ONLY and not FORM_INSPECTION and not MONEY_STORAGE_AUTH_ONLY:")
         capture_install = source.index('"Page.addScriptToEvaluateOnNewDocument"')
         self.assertLess(capture_guard, capture_install)
         offer_read = source.index("snapshot = fetch_from_authenticated_page(page)")
