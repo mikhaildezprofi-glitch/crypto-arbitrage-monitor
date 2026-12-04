@@ -165,7 +165,7 @@ jobs:
             echo
             echo "=== MONEY STORAGE DEDICATED AUTH PROBE (sanitized) ==="
             if [ -s /tmp/money-storage-auth-only.log ]; then
-              grep -E '^(BROWSER_READY=|EID_STATE=|EID_HANDOFF=|MONEY_STORAGE_AUTHENTICATED |SESSION_AUTHENTICATED |AUTH_REQUIRED:|MONEY_STORAGE_AUTH_TIMEOUT=|MONEY_STORAGE_AUTH_PROBE=)' /tmp/money-storage-auth-only.log || true
+              grep -E '^(MONEY_STORAGE_AUTH_|MONEY_STORAGE_EID_|MONEY_STORAGE_TOP_LEVEL_NAVIGATION=)' /tmp/money-storage-auth-only.log || true
             else
               echo "MONEY_STORAGE_AUTH_LOG_MISSING"
             fi
