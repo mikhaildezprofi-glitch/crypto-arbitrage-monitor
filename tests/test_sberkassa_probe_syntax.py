@@ -159,6 +159,22 @@ class SberkassaProbeSyntaxTests(unittest.TestCase):
         self.assertNotIn("indexedDB", source)
         self.assertNotIn("caches.open", source)
 
+
+    def test_sberkassa_profile_is_saved_after_auth_even_if_api_collection_fails(self):
+        root = Path(__file__).resolve().parents[1]
+        workflow = (root / ".github" / "workflows" / "browserless-eid-handoff-stable.yml").read_text(encoding="utf-8")
+        collector = (root / "scripts" / "sberkassa_api_collector.py").read_text(encoding="utf-8")
+        encryption = workflow.split("      - name: Encrypt Chromium profile for private cache", 1)[1].split("      - name: Save encrypted Chromium profile cache", 1)[0]
+        self.assertIn("if: always()", encryption)
+        self.assertIn("steps.browser-handoff.outcome != 'skipped'", encryption)
+        self.assertIn("SBERKASSA_AUTHENTICATED|SBERKASSA_RESTORED_PROFILE_ROUTE_STABLE", encryption)
+        self.assertIn('PROFILE_READY="$(cat sberkassa-profile-ready.txt', encryption)
+        self.assertNotIn("SBERKASSA_CAPTURE_COMPLETE", encryption)
+        self.assertNotIn("sberkassa-current-offers.json", encryption)
+        self.assertIn('auth_status=status', collector)
+        self.assertIn('http_status=status', collector)
+        self.assertNotIn('status=status)', collector)
+
     def test_api_artifacts_are_published_by_the_browser_job_only(self):
         root = Path(__file__).resolve().parents[1]
         workflow = (root / ".github" / "workflows" / "browserless-eid-handoff-stable.yml").read_text(encoding="utf-8")
